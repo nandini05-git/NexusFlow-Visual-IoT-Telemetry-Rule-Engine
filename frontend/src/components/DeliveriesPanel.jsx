@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   Clock,
   ShieldAlert,
-  ArrowRight,
   Play,
   ChevronDown,
   ChevronUp,
@@ -154,7 +153,11 @@ export default function DeliveriesPanel({ isOpen, onClose }) {
               disabled={testTesting}
               className="px-3 py-1 rounded bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-xs font-medium text-white transition flex items-center gap-1.5"
             >
-              {testTesting ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
+              {testTesting ? (
+                <RefreshCw className="w-3 h-3 animate-spin" />
+              ) : (
+                <Send className="w-3 h-3" />
+              )}
               {testTesting ? 'Sending...' : 'Dispatch Test'}
             </button>
           </div>
@@ -165,8 +168,8 @@ export default function DeliveriesPanel({ isOpen, onClose }) {
                 testResult.status === 'blocked'
                   ? 'bg-rose-950/40 border-rose-500/30 text-rose-300'
                   : testResult.success
-                  ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
-                  : 'bg-amber-950/40 border-amber-500/30 text-amber-300'
+                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                    : 'bg-amber-950/40 border-amber-500/30 text-amber-300'
               }`}
             >
               <div className="flex items-center justify-between font-semibold">
@@ -183,7 +186,9 @@ export default function DeliveriesPanel({ isOpen, onClose }) {
                 <span className="text-[10px] opacity-80">{testResult.executionTimeMs}ms</span>
               </div>
               {testResult.error && <p className="text-[11px] mt-1">{testResult.error}</p>}
-              {testResult.details && <p className="text-[10px] opacity-75 mt-0.5">{testResult.details}</p>}
+              {testResult.details && (
+                <p className="text-[10px] opacity-75 mt-0.5">{testResult.details}</p>
+              )}
               {testResult.responseBody && (
                 <pre className="mt-1 p-1 bg-black/40 rounded text-[10px] font-mono overflow-x-auto max-h-16">
                   {testResult.responseBody}
@@ -231,7 +236,8 @@ export default function DeliveriesPanel({ isOpen, onClose }) {
             <Send className="w-8 h-8 mx-auto opacity-30 mb-2" />
             <p className="text-sm font-medium text-slate-400">No delivery logs recorded yet</p>
             <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-              When an Action Trigger node executes, outgoing webhooks and SMS alerts appear here in real time.
+              When an Action Trigger node executes, outgoing webhooks and SMS alerts appear here in
+              real time.
             </p>
           </div>
         ) : (
@@ -244,8 +250,8 @@ export default function DeliveriesPanel({ isOpen, onClose }) {
                   del.status === 'blocked'
                     ? 'bg-rose-950/20 border-rose-500/30'
                     : del.status === 'success'
-                    ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
-                    : 'bg-amber-950/20 border-amber-500/30'
+                      ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                      : 'bg-amber-950/20 border-amber-500/30'
                 }`}
               >
                 <div
@@ -259,8 +265,8 @@ export default function DeliveriesPanel({ isOpen, onClose }) {
                           del.status === 'success'
                             ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                             : del.status === 'blocked'
-                            ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                            : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                              ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                              : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                         }`}
                       >
                         {del.status === 'success' ? (
@@ -275,7 +281,9 @@ export default function DeliveriesPanel({ isOpen, onClose }) {
                       <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] uppercase font-mono">
                         {del.actionType}
                       </span>
-                      <span className="font-medium text-white truncate max-w-[150px]">{del.ruleName}</span>
+                      <span className="font-medium text-white truncate max-w-[150px]">
+                        {del.ruleName}
+                      </span>
                     </div>
                     <span className="text-[10px] text-slate-500 flex items-center gap-1 font-mono">
                       <Clock className="w-2.5 h-2.5" />
@@ -292,7 +300,11 @@ export default function DeliveriesPanel({ isOpen, onClose }) {
                         <span className="text-slate-300">HTTP {del.responseStatus}</span>
                       )}
                       <span>{del.executionTimeMs}ms</span>
-                      {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      {isExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
                     </div>
                   </div>
 
@@ -310,7 +322,8 @@ export default function DeliveriesPanel({ isOpen, onClose }) {
                         Attempts & Execution:
                       </span>
                       <p className="text-slate-300 font-mono">
-                        Attempts: {del.attempts} / {del.maxAttempts || 3} • Duration: {del.executionTimeMs}ms
+                        Attempts: {del.attempts} / {del.maxAttempts || 3} • Duration:{' '}
+                        {del.executionTimeMs}ms
                       </p>
                     </div>
 

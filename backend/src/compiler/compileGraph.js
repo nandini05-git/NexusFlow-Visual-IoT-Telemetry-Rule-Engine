@@ -42,8 +42,7 @@ export const compileGraph = (rawGraph, options = {}) => {
       tap({
         next: (reading) => {
           try {
-            const rawVal =
-              reading?.value !== undefined ? reading.value : reading?.metadata?.value;
+            const rawVal = reading?.value !== undefined ? reading.value : reading?.metadata?.value;
             const numericVal = Number(rawVal);
             onNodeActivity({
               nodeId: node.id,

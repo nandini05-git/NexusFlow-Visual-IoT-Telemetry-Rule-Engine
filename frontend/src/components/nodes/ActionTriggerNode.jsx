@@ -66,7 +66,10 @@ export default function ActionTriggerNode({ id, data, isConnectable }) {
             ⚠️ Config Error
           </span>
         ) : isRuleFired ? (
-          <span className="node-fired-pill animate-pulse" title="Rule trigger fired outbound action!">
+          <span
+            className="node-fired-pill animate-pulse"
+            title="Rule trigger fired outbound action!"
+          >
             ⚡ FIRED!
           </span>
         ) : null}

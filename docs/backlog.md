@@ -3,13 +3,13 @@
 > **Document**: Technical Backlog & Enhancement Tracking  
 > **Project**: NexusFlow — Visual IoT Telemetry & Rule Engine  
 > **Maintained By**: Nandini V  
-> **Milestone Base**: Post-Mid-Project Review (`week2-mid-review`)
+> **Milestone Base**: Post-Review Hardening (`30 Nov 2026`)
 
 ---
 
 ## 1. Overview & Sizing Legend
 
-This backlog captures planned improvements, technical enhancements, and deferred capabilities across upcoming project weeks and future post-MVP milestones.
+This backlog tracks architectural improvements, technical enhancements, and deferred capabilities across project weeks and post-MVP milestones.
 
 - **S (Small)**: Under 2 hours of focused work; minimal architectural changes.
 - **M (Medium)**: 2–6 hours of work; requires cross-cutting component updates or new controllers.
@@ -19,7 +19,7 @@ This backlog captures planned improvements, technical enhancements, and deferred
 
 ## 2. Priority Backlog Matrix
 
-| ID | Feature / Enhancement Description | Architectural Area | Size | Target Week | Priority | Status |
+| ID | Feature / Enhancement Description | Architectural Area | Size | Target Phase | Priority | Status |
 | :-: | :--- | :--- | :---: | :---: | :---: | :---: |
 | **B-01** | **WebSocket Telemetry Stream**<br>Bi-directional real-time telemetry streaming over WebSocket (`ws`) on port 5000 with JWT handshake authentication. | Backend / WebSocket | **M** | Week 3 | High | **Delivered** |
 | **B-02** | **In-Memory Live Stream Execution**<br>Route live incoming telemetry directly through active RxJS compiled pipelines in memory via `telemetryBus`. | Compiler / Runtime | **M** | Week 3 | High | **Delivered** |
@@ -29,16 +29,28 @@ This backlog captures planned improvements, technical enhancements, and deferred
 | **B-06** | **Backend Throttled Activity Tracking**<br>Non-blocking activity taps aggregated and flushed at 5 Hz (200 ms) via `activityTracker` to prevent client saturation. | Backend / Service | **S** | Week 4 | High | **Delivered** |
 | **B-07** | **Outbound Action Dispatcher (Mock SMS & Logging)**<br>Production-grade action dispatcher with phone normalization, template rendering, and delivery logging. | Backend / Actions | **S** | Week 4 | High | **Delivered** |
 | **B-08** | **Authenticated REST Webhook Dispatcher & SSRF Firewall**<br>HTTP webhook dispatcher with exponential backoff retries, SSRF firewall blocking private ranges, and DeliveryLog audit trail. | Backend / Actions | **M** | Week 4 | High | **Delivered** |
-| **B-09** | **Physical Actuator Reverse Control Channel**<br>Bi-directional control channel allowing rules to emit reverse hardware actuation commands (e.g., valve shutoff, fan activation). | Backend / IoT | **M** | Post-MVP | Medium | Backlog |
-| **B-10** | **Docker & Production Containerization**<br>`Dockerfile` and `docker-compose.yml` defining production build, multi-stage images, and local MongoDB container. | DevOps / Deployment | **S** | Post-MVP | High | Backlog |
-| **B-11** | **Cluster Mode / Multi-Worker Ingestion**<br>PM2 or Node cluster mode scaling Express across multi-core processors to exceed 50,000 writes/sec locally. | Infrastructure | **L** | Post-MVP | Low | Backlog |
-| **B-12** | **Refresh Token Rotation & Remember Me**<br>Sliding refresh token cookie flow complementing access JWTs for seamless multi-day industrial sessions. | Security / Auth | **S** | Post-MVP | Medium | Backlog |
-| **B-13** | **Multi-Tenant Organization RBAC**<br>Organization tenancy allowing team members to share, fork, and manage collaborative rule graphs with role-based permissions. | Backend / Models | **L** | Post-MVP | Low | Backlog |
-| **B-14** | **Custom Sensor Unit Conversion Node**<br>Pre-processing canvas node providing mathematical unit conversion (e.g. Celsius $\leftrightarrow$ Fahrenheit, Bar $\leftrightarrow$ PSI). | Frontend / Nodes | **S** | Post-MVP | Low | Backlog |
-| **B-15** | **Live Recharts Telemetry Dashboard**<br>Dedicated real-time analytics page with time-series line and area charts for historical and live sensor telemetry. | Frontend / UI | **M** | Post-MVP | Medium | Backlog |
+| **B-10** | **Docker & Production Containerization**<br>Multi-stage `Dockerfile` (non-root user, nginx reverse proxy) and `docker-compose.yml` with MongoDB 7.0 health checks. | DevOps / Deployment | **S** | Post-Review Hardening | High | **Delivered** |
+| **B-16** | **Continuous Integration (GitHub Actions CI)**<br>Automated workflow running backend linter, unit tests, MongoDB service container, and frontend build. | DevOps / CI | **S** | Post-Review Hardening | High | **Delivered** |
+| **B-17** | **Developer Documentation & Extension Guide**<br>`docs/DEVELOPMENT.md` covering architecture, test execution, and end-to-end node/action addition. | Documentation | **S** | Post-Review Hardening | Medium | **Delivered** |
+| **B-09** | **Physical Actuator Reverse Control Channel**<br>Bi-directional control channel allowing rules to emit reverse hardware actuation commands (e.g., valve shutoff, fan activation). | Backend / IoT | **M** | Post-MVP | Medium | Deferred |
+| **B-11** | **Cluster Mode / Multi-Worker Ingestion**<br>PM2 or Node cluster mode scaling Express across multi-core processors with Redis pub/sub to exceed 50,000 writes/sec locally. | Infrastructure | **L** | Post-MVP | Low | Deferred |
+| **B-12** | **Refresh Token Rotation & Remember Me**<br>Sliding refresh token cookie flow complementing access JWTs for seamless multi-day industrial sessions. | Security / Auth | **S** | Post-MVP | Medium | Deferred |
+| **B-13** | **Multi-Tenant Organization RBAC**<br>Organization tenancy allowing team members to share, fork, and manage collaborative rule graphs with role-based permissions. | Backend / Models | **L** | Post-MVP | Low | Deferred |
+| **B-14** | **Custom Sensor Unit Conversion Node**<br>Pre-processing canvas node providing mathematical unit conversion (e.g. Celsius $\leftrightarrow$ Fahrenheit, Bar $\leftrightarrow$ PSI). | Frontend / Nodes | **S** | Post-MVP | Low | Deferred |
+| **B-15** | **Live Recharts Telemetry Dashboard**<br>Dedicated real-time analytics page with time-series line and area charts for historical and live sensor telemetry. | Frontend / UI | **M** | Post-MVP | Medium | Deferred |
 
 ---
 
-## 3. Reviewer Action Item Integration
+## 3. Post-Review Triage Decision Summary (30 Nov 2026)
 
-When action items are logged in [`docs/mid-review-feedback.md`](file:///c:/NexusFlow/docs/mid-review-feedback.md), they will be cross-referenced and triaged into this backlog based on sizing and release milestone.
+| Backlog Item | Size | Decision | Rationale |
+| :--- | :---: | :---: | :--- |
+| **B-10: Docker Containerization** | **S** | **Do Now** | Required hardening milestone: multi-stage Dockerfiles, docker-compose with MongoDB 7+, non-root execution. |
+| **B-16: Automated CI Workflow** | **S** | **Do Now** | Required hardening milestone: GitHub Actions CI with linting, unit tests, E2E smoke tests, and build. |
+| **B-17: Developer Guide (`DEVELOPMENT.md`)** | **S** | **Do Now** | Small quality deliverable providing repository navigation, test procedures, and extension guides for new nodes/actions. |
+| **B-09: Actuator Command Dispatch** | **M** | **Defer** | Medium scope (> 2h); requires physical hardware reverse protocol and bi-directional IoT gateway. |
+| **B-11: Node Cluster / Multi-Worker Mode** | **L** | **Defer** | Large scope (> 6h); requires distributed RxJS pub/sub or Redis state synchronization across Node workers. |
+| **B-12: Refresh Token Rotation** | **S** | **Defer** | Touches authentication schema and cookie contracts; deferred to post-MVP to maintain current frozen client contract. |
+| **B-13: Multi-Tenant RBAC** | **L** | **Defer** | Large scope (> 6h); requires enterprise organization entities, membership permissions, and graph ACLs. |
+| **B-14: Unit Conversion Node** | **S** | **Defer** | Product feature; frozen per post-review hardening guidelines (zero new product features). |
+| **B-15: Recharts Live Dashboard** | **M** | **Defer** | New visualization feature; frozen per post-review hardening guidelines. |

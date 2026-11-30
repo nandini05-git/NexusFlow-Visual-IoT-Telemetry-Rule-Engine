@@ -16,7 +16,7 @@ import { graphActivityStore } from '../../utils/graphActivityStore';
 function GlowEdgeComponent({
   id,
   source,
-  target,
+  _target,
   sourceX,
   sourceY,
   targetX,

@@ -24,11 +24,7 @@ export const getDeliveries = async (req, res, next) => {
     const skip = (pageNum - 1) * maxLimit;
 
     const [deliveries, total] = await Promise.all([
-      DeliveryLog.find(query)
-        .sort({ sentAt: -1 })
-        .skip(skip)
-        .limit(maxLimit)
-        .lean(),
+      DeliveryLog.find(query).sort({ sentAt: -1 }).skip(skip).limit(maxLimit).lean(),
       DeliveryLog.countDocuments(query),
     ]);
 
@@ -53,10 +49,14 @@ export const runTestAction = async (req, res, next) => {
     const { actionType, target, payload } = req.body;
 
     if (!actionType) {
-      return res.status(400).json({ error: 'Validation Error', details: 'actionType is required (webhook or sms)' });
+      return res
+        .status(400)
+        .json({ error: 'Validation Error', details: 'actionType is required (webhook or sms)' });
     }
     if (!target) {
-      return res.status(400).json({ error: 'Validation Error', details: 'target URL or phone number is required' });
+      return res
+        .status(400)
+        .json({ error: 'Validation Error', details: 'target URL or phone number is required' });
     }
 
     const result = await testAction({ actionType, target, payload });

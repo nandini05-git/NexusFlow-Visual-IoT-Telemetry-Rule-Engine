@@ -128,13 +128,8 @@ function CanvasInner() {
   const [isTogglingActive, setIsTogglingActive] = useState(false);
 
   // Live WebSocket Activity & Metrics Hook
-  const {
-    eventsPerSecond,
-    lastAlertTime,
-    liveActivityEnabled,
-    prefersReducedMotion,
-    toggleLiveActivity,
-  } = useGraphActivity(currentGraphId, graphStatus === 'active');
+  const { eventsPerSecond, lastAlertTime, liveActivityEnabled, toggleLiveActivity } =
+    useGraphActivity(currentGraphId, graphStatus === 'active');
 
   // Dismissible Canvas Onboarding Hint State
   const [hintDismissed, setHintDismissed] = useState(() => {
@@ -992,7 +987,9 @@ function CanvasInner() {
           <div className="hint-content">
             <Sparkles size={15} className="text-cyan" />
             <span>
-              <strong>First time?</strong> Drag nodes from the library, connect source ports to math/action inputs, then hit <strong>Compile Check</strong> to verify RxJS stream validity.
+              <strong>First time?</strong> Drag nodes from the library, connect source ports to
+              math/action inputs, then hit <strong>Compile Check</strong> to verify RxJS stream
+              validity.
             </span>
           </div>
           <button
@@ -1024,7 +1021,8 @@ function CanvasInner() {
           </span>
           <span className="strip-metric">
             <Activity size={13} className="text-purple" />
-            Last Alert: <strong>{lastAlertTime ? new Date(lastAlertTime).toLocaleTimeString() : 'None'}</strong>
+            Last Alert:{' '}
+            <strong>{lastAlertTime ? new Date(lastAlertTime).toLocaleTimeString() : 'None'}</strong>
           </span>
         </div>
         <div className="status-strip-right">
@@ -1037,10 +1035,18 @@ function CanvasInner() {
             <span>Live Wires {liveActivityEnabled ? 'ON' : 'OFF'}</span>
           </button>
           <div className="strip-legend">
-            <span className="legend-item"><span className="legend-dot idle" /> Idle</span>
-            <span className="legend-item"><span className="legend-dot flowing" /> Flowing</span>
-            <span className="legend-item"><span className="legend-dot high" /> High Rate</span>
-            <span className="legend-item"><span className="legend-dot fired" /> Fired</span>
+            <span className="legend-item">
+              <span className="legend-dot idle" /> Idle
+            </span>
+            <span className="legend-item">
+              <span className="legend-dot flowing" /> Flowing
+            </span>
+            <span className="legend-item">
+              <span className="legend-dot high" /> High Rate
+            </span>
+            <span className="legend-item">
+              <span className="legend-dot fired" /> Fired
+            </span>
           </div>
         </div>
       </div>

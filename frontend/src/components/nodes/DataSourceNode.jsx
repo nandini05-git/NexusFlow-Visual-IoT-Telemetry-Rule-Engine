@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Handle, Position, useReactFlow } from '@xyflow/react';
-import { Database, Radio, Activity } from 'lucide-react';
+import { Database, Radio } from 'lucide-react';
 import { graphActivityStore } from '../../utils/graphActivityStore';
 
 export default function DataSourceNode({ id, data, isConnectable }) {

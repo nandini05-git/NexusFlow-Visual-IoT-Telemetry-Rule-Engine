@@ -59,11 +59,21 @@ class GraphActivityStore {
         if (!isHot && !ruleFiredActive) {
           // Node has fully decayed to idle
           this.nodeActivity.delete(nodeId);
-          this.notifyNode(nodeId, { isHot: false, count: 0, lastValue: item.lastValue, ruleFired: false });
+          this.notifyNode(nodeId, {
+            isHot: false,
+            count: 0,
+            lastValue: item.lastValue,
+            ruleFired: false,
+          });
           changed = true;
         } else if (item.ruleFired && !ruleFiredActive) {
           item.ruleFired = false;
-          this.notifyNode(nodeId, { isHot, count: item.count, lastValue: item.lastValue, ruleFired: false });
+          this.notifyNode(nodeId, {
+            isHot,
+            count: item.count,
+            lastValue: item.lastValue,
+            ruleFired: false,
+          });
           changed = true;
         }
       }

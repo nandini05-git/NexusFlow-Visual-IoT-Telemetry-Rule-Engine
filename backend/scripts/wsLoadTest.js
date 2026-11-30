@@ -85,7 +85,9 @@ async function runWsBenchmark() {
   }
 
   console.log(` [OK] ${CLIENT_COUNT} WebSocket clients connected and subscribed.`);
-  const avgConnectTime = (connectionTimes.reduce((a, b) => a + b, 0) / connectionTimes.length).toFixed(1);
+  const avgConnectTime = (
+    connectionTimes.reduce((a, b) => a + b, 0) / connectionTimes.length
+  ).toFixed(1);
   console.log(` [OK] Average handshake latency: ${avgConnectTime} ms`);
 
   // 2. Stream Telemetry Bursts through Ingestion API
@@ -100,7 +102,7 @@ async function runWsBenchmark() {
       return;
     }
 
-    const batch = Array.from({ length: 50 }, (_, idx) => ({
+    const batch = Array.from({ length: 50 }, () => ({
       deviceId: 'turbine-01',
       sensorType: 'temperature',
       value: 75.0 + Math.random() * 15.0,
@@ -149,7 +151,9 @@ async function runWsBenchmark() {
   console.log('\n================================================================');
   console.log('             WEBSOCKET BENCHMARK RESULTS');
   console.log('================================================================');
-  console.log(` Total Telemetry Emitted:   ${totalSentReadings.toLocaleString()} readings (${batchCount} batches)`);
+  console.log(
+    ` Total Telemetry Emitted:   ${totalSentReadings.toLocaleString()} readings (${batchCount} batches)`
+  );
   console.log(` Connected Clients:         ${CLIENT_COUNT}`);
   console.log(` Total Messages Delivered:  ${totalReceivedAcrossClients}`);
   console.log(` Avg Messages / Client:     ${avgPerClient}`);

@@ -62,7 +62,10 @@ export default function MathOperationNode({ id, data, isConnectable }) {
           </span>
         ) : hasLastVal ? (
           <span className="node-val-pill" title={`Recent computed value: ${activity.lastValue}`}>
-            Val: {typeof activity.lastValue === 'number' ? activity.lastValue.toFixed(1) : activity.lastValue}
+            Val:{' '}
+            {typeof activity.lastValue === 'number'
+              ? activity.lastValue.toFixed(1)
+              : activity.lastValue}
           </span>
         ) : null}
       </div>

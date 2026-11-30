@@ -12,6 +12,8 @@ export default [
         clearInterval: 'readonly',
         fetch: 'readonly',
         Buffer: 'readonly',
+        URL: 'readonly',
+        AbortController: 'readonly',
       },
     },
     rules: {

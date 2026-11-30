@@ -18,7 +18,10 @@ export const isSafeUrl = (urlString) => {
 
     // Only allow HTTP and HTTPS
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return { safe: false, reason: `Unsupported protocol "${parsed.protocol}". Only HTTP and HTTPS are permitted.` };
+      return {
+        safe: false,
+        reason: `Unsupported protocol "${parsed.protocol}". Only HTTP and HTTPS are permitted.`,
+      };
     }
 
     const hostname = parsed.hostname.toLowerCase().trim();
@@ -34,7 +37,10 @@ export const isSafeUrl = (urlString) => {
       hostname.endsWith('.local') ||
       hostname.endsWith('.internal')
     ) {
-      return { safe: false, reason: `SSRF Blocked: Hostname "${hostname}" points to a local or internal host.` };
+      return {
+        safe: false,
+        reason: `SSRF Blocked: Hostname "${hostname}" points to a local or internal host.`,
+      };
     }
 
     // Check for IPv4 private & restricted ranges
@@ -47,33 +53,58 @@ export const isSafeUrl = (urlString) => {
 
       // 127.0.0.0/8 (Loopback)
       if (octet1 === 127) {
-        return { safe: false, reason: 'SSRF Blocked: Loopback IP range (127.0.0.0/8) is restricted.' };
+        return {
+          safe: false,
+          reason: 'SSRF Blocked: Loopback IP range (127.0.0.0/8) is restricted.',
+        };
       }
       // 10.0.0.0/8 (Private RFC 1918)
       if (octet1 === 10) {
-        return { safe: false, reason: 'SSRF Blocked: Private Class A IP range (10.0.0.0/8) is restricted.' };
+        return {
+          safe: false,
+          reason: 'SSRF Blocked: Private Class A IP range (10.0.0.0/8) is restricted.',
+        };
       }
       // 172.16.0.0/12 (Private RFC 1918)
       if (octet1 === 172 && octet2 >= 16 && octet2 <= 31) {
-        return { safe: false, reason: 'SSRF Blocked: Private Class B IP range (172.16.0.0/12) is restricted.' };
+        return {
+          safe: false,
+          reason: 'SSRF Blocked: Private Class B IP range (172.16.0.0/12) is restricted.',
+        };
       }
       // 192.168.0.0/16 (Private RFC 1918)
       if (octet1 === 192 && octet2 === 168) {
-        return { safe: false, reason: 'SSRF Blocked: Private Class C IP range (192.168.0.0/16) is restricted.' };
+        return {
+          safe: false,
+          reason: 'SSRF Blocked: Private Class C IP range (192.168.0.0/16) is restricted.',
+        };
       }
       // 169.254.0.0/16 (Link-local / Cloud metadata service e.g. AWS 169.254.169.254)
       if (octet1 === 169 && octet2 === 254) {
-        return { safe: false, reason: 'SSRF Blocked: Cloud metadata IP range (169.254.0.0/16) is restricted.' };
+        return {
+          safe: false,
+          reason: 'SSRF Blocked: Cloud metadata IP range (169.254.0.0/16) is restricted.',
+        };
       }
       // 0.0.0.0/8
       if (octet1 === 0) {
-        return { safe: false, reason: 'SSRF Blocked: Current network address range (0.0.0.0/8) is restricted.' };
+        return {
+          safe: false,
+          reason: 'SSRF Blocked: Current network address range (0.0.0.0/8) is restricted.',
+        };
       }
     }
 
     // Check IPv6 link-local and unique local ranges
-    if (hostname.startsWith('fe80:') || hostname.startsWith('fc00:') || hostname.startsWith('fd00:')) {
-      return { safe: false, reason: 'SSRF Blocked: IPv6 private / link-local address is restricted.' };
+    if (
+      hostname.startsWith('fe80:') ||
+      hostname.startsWith('fc00:') ||
+      hostname.startsWith('fd00:')
+    ) {
+      return {
+        safe: false,
+        reason: 'SSRF Blocked: IPv6 private / link-local address is restricted.',
+      };
     }
 
     return { safe: true };
@@ -85,7 +116,12 @@ export const isSafeUrl = (urlString) => {
 /**
  * Executes an HTTP POST webhook with retries and exponential backoff.
  */
-export const dispatchWebhookWithRetries = async (target, payload, maxAttempts = 3, timeoutMs = 5000) => {
+export const dispatchWebhookWithRetries = async (
+  target,
+  payload,
+  maxAttempts = 3,
+  timeoutMs = 5000
+) => {
   let attempt = 0;
   let lastError = null;
   let lastResponse = null;
@@ -161,7 +197,7 @@ export const dispatchWebhookWithRetries = async (target, payload, maxAttempts = 
  * Dispatches a simulated SMS alert.
  * Validates target phone number format and returns simulated provider SID.
  */
-export const dispatchMockSms = async (target, payload) => {
+export const dispatchMockSms = async (target, _payload) => {
   const phoneRegex = /^[+]?[\d\s\-().]{7,20}$/;
   const cleanPhone = (target || '').trim();
 
@@ -183,7 +219,12 @@ export const dispatchMockSms = async (target, payload) => {
     success: true,
     attempts: 1,
     responseStatus: 200,
-    responseBody: JSON.stringify({ sid, recipient: cleanPhone, status: 'delivered', provider: 'NexusFlow-Mock-SMS' }),
+    responseBody: JSON.stringify({
+      sid,
+      recipient: cleanPhone,
+      status: 'delivered',
+      provider: 'NexusFlow-Mock-SMS',
+    }),
     error: null,
   };
 };

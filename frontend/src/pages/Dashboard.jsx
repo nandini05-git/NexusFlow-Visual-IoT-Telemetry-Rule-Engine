@@ -723,10 +723,7 @@ export default function Dashboard() {
       )}
 
       {/* Deliveries Drawer (Week 4 Day 1) */}
-      <DeliveriesPanel
-        isOpen={showDeliveriesPanel}
-        onClose={() => setShowDeliveriesPanel(false)}
-      />
+      <DeliveriesPanel isOpen={showDeliveriesPanel} onClose={() => setShowDeliveriesPanel(false)} />
     </div>
   );
 }

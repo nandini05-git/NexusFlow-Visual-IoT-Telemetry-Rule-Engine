@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
  * events to the graphActivityStore for the current active graph, and provides
  * real-time metrics for the canvas status strip.
  */
-export function useGraphActivity(currentGraphId, isGraphActive = false) {
+export function useGraphActivity(currentGraphId, _isGraphActive = false) {
   const { token } = useAuth();
   const [storeState, setStoreState] = useState(() => graphActivityStore.getStoreState());
   const socketRef = useRef(null);
@@ -30,9 +30,14 @@ export function useGraphActivity(currentGraphId, isGraphActive = false) {
   const connectSocket = useCallback(() => {
     if (typeof window === 'undefined') return;
 
-    // Build WebSocket URL from API URL or window.location
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-    const wsUrl = apiUrl.replace(/^http/, 'ws');
+    // Build WebSocket URL from API URL or current window host for Nginx reverse proxy
+    const apiUrl =
+      import.meta.env.VITE_API_URL !== undefined
+        ? import.meta.env.VITE_API_URL
+        : 'http://localhost:5000';
+    const wsUrl = apiUrl
+      ? apiUrl.replace(/^http/, 'ws')
+      : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`;
 
     try {
       const socket = new WebSocket(wsUrl);

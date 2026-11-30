@@ -1,8 +1,48 @@
 # NexusFlow - Visual IoT Telemetry & Rule Engine
 
+[![CI](https://github.com/nandini05-git/NexusFlow-Visual-IoT-Telemetry-Rule-Engine/actions/workflows/ci.yml/badge.svg)](https://github.com/nandini05-git/NexusFlow-Visual-IoT-Telemetry-Rule-Engine/actions/workflows/ci.yml)
+
 NexusFlow is an enterprise-grade IoT telemetry ingestion pipeline and reactive rule engine built on the **MERN** stack (MongoDB, Express, React, Node.js). It enables engineers to ingest high-frequency IoT sensor telemetry into native MongoDB Time-Series collections, visually model event-driven processing pipelines using an interactive node canvas powered by React Flow, and compile visual Directed Acyclic Graphs (DAGs) into executable **RxJS reactive event streams**.
 
-For a comprehensive beginner-friendly onboarding guide with factory manager analogies and architecture deep-dives, see [**`docs/PROJECT_EXPLAINED.md`**](file:///c:/NexusFlow/docs/PROJECT_EXPLAINED.md).
+For a comprehensive beginner-friendly onboarding guide with factory manager analogies and architecture deep-dives, see [**`docs/PROJECT_EXPLAINED.md`**](file:///c:/NexusFlow/docs/PROJECT_EXPLAINED.md). For contributor guidelines, test procedures, and end-to-end instructions for adding new canvas nodes and action dispatchers, see [**`docs/DEVELOPMENT.md`**](file:///c:/NexusFlow/docs/DEVELOPMENT.md). Release history is tracked in [**`CHANGELOG.md`**](file:///c:/NexusFlow/CHANGELOG.md).
+
+---
+
+## 🐳 One-Command Docker Quickstart
+
+NexusFlow provides a fully containerized, production-hardened multi-container stack orchestrated via Docker Compose:
+- **`mongo`**: Official MongoDB 7.0 with native Time-Series support and persistent volume.
+- **`backend`**: Hardened Alpine multi-stage Node.js 20 container running as an unprivileged non-root user (`nexususer`).
+- **`frontend`**: Multi-stage static Vite build served via an unprivileged Nginx reverse proxy routing `/api` and `/ws` to the backend.
+
+### 1. Start the Complete Stack
+```bash
+cp .env.docker.example .env
+docker compose up --build -d
+```
+- **Web UI**: Access the visual canvas at `http://localhost:3000` (served via Nginx port 8080).
+- **Backend API**: Running at `http://localhost:5000` (Healthcheck: `http://localhost:5000/api/health`).
+- **MongoDB**: Native Time-Series database accessible on `localhost:27017`.
+
+### 2. Seed Demo Data & Execute Tests Inside Containers
+```bash
+# Seed the demo user (demo@nexusflow.io / DemoUser2026!) and 3 industrial templates:
+docker compose exec backend node scripts/seedDemo.js
+
+# Run the 11-step E2E smoke test inside the container:
+docker compose exec backend npm run smoke
+
+# Stream simulated turbine telemetry to observe live wire glow on canvas:
+docker compose exec backend npm run mock
+```
+
+### 3. Stop the Stack
+```bash
+docker compose down
+```
+
+> [!NOTE]
+> If running on Windows without Docker Desktop running, use the standard local development setup below or start the Docker Desktop service.
 
 ---
 
