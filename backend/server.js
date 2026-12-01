@@ -4,23 +4,62 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import app from './src/app.js';
 import { connectDB } from './src/config/db.js';
+import {
+  validateEnv,
+  getJwtSecret,
+  isOriginAllowed,
+  isProduction,
+  isDemoMode,
+} from './src/config/env.js';
 import ruleRunner from './src/compiler/ruleRunner.js';
 import activityTracker from './src/services/activityTracker.js';
+import sensorSimulator from './src/services/sensorSimulator.js';
+import { ensureDemoSeeded } from './src/services/demoSeeder.js';
 
 const PORT = process.env.PORT || 5000;
+const WS_HEARTBEAT_MS = parseInt(process.env.WS_HEARTBEAT_MS, 10) || 30000;
 
 // Create HTTP server
 export const server = http.createServer(app);
 
-// Setup WebSocket server
-export const wss = new WebSocketServer({ server });
+// Setup WebSocket server with strict origin enforcement & reverse-proxy support
+export const wss = new WebSocketServer({
+  server,
+  verifyClient: ({ req }, done) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      if (!isOriginAllowed(origin)) {
+        return done(false, 403, 'WebSocket origin not allowed');
+      }
+      return done(true);
+    }
+
+    // In production, require an Origin header on WebSocket handshakes unless explicitly allowed
+    if (isProduction() && process.env.ALLOW_WS_NO_ORIGIN !== 'true') {
+      return done(false, 403, 'Origin header required for WebSocket connections in production');
+    }
+    return done(true);
+  },
+});
 
 wss.on('connection', (ws, req) => {
-  const secret = process.env.JWT_SECRET || 'nexusflow_jwt_secret_key_production_random_string_2026';
+  ws.isAlive = true;
+  ws.on('pong', () => {
+    ws.isAlive = true;
+  });
+
+  let secret;
+  try {
+    secret = getJwtSecret();
+  } catch {
+    ws.close(1011, 'Server configuration error');
+    return;
+  }
 
   // Parse URL query parameters if present (?token=...&graphId=...)
   try {
-    const urlObj = new URL(req.url, 'http://localhost');
+    const hostHeader = req.headers.host || '127.0.0.1';
+    const urlObj = new URL(req.url, `http://${hostHeader}`);
     const token = urlObj.searchParams.get('token');
     const graphId = urlObj.searchParams.get('graphId');
     if (token) {
@@ -31,7 +70,7 @@ wss.on('connection', (ws, req) => {
           activityTracker.registerSocket(ws, userId, graphId);
         }
       } catch {
-        // Token invalid, proceed as anonymous telemetry listener
+        // Token invalid, proceed as unsubscribed connection
       }
     }
   } catch {
@@ -46,10 +85,17 @@ wss.on('connection', (ws, req) => {
     })
   );
 
-  // Handle graph subscription messages from browser client
+  // Handle graph subscription & heartbeat messages from browser client
   ws.on('message', (raw) => {
     try {
       const msg = JSON.parse(raw);
+
+      if (msg.type === 'ping') {
+        ws.isAlive = true;
+        ws.send(JSON.stringify({ type: 'pong', timestamp: new Date().toISOString() }));
+        return;
+      }
+
       if (msg.type === 'subscribeGraph' || msg.type === 'auth') {
         const token = msg.token;
         if (token) {
@@ -87,6 +133,22 @@ wss.on('connection', (ws, req) => {
   });
 });
 
+// Keep idle hosted WebSocket connections alive behind reverse proxies (Render, Cloudflare, Nginx)
+const heartbeatInterval = setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (ws.isAlive === false) {
+      return ws.terminate();
+    }
+    ws.isAlive = false;
+    ws.ping();
+  });
+}, WS_HEARTBEAT_MS);
+if (heartbeatInterval.unref) heartbeatInterval.unref();
+
+wss.on('close', () => {
+  clearInterval(heartbeatInterval);
+});
+
 // Broadcast helper for controllers
 export const broadcastTelemetry = (payload) => {
   const data = JSON.stringify(payload);
@@ -101,15 +163,33 @@ app.set('broadcastTelemetry', broadcastTelemetry);
 
 // Start server
 export const startServer = async () => {
-  await connectDB();
+  // Fail fast if production environment secrets/origins are missing or placeholders
+  validateEnv();
+
+  const conn = await connectDB();
+
+  // Auto-seed demo user and starter templates when running in DEMO_MODE=true
+  if (isDemoMode() && conn) {
+    try {
+      const seedRes = await ensureDemoSeeded({ replaceExistingGraphs: false });
+      console.log(
+        `[Demo Mode] Verified demo sandbox (${seedRes.email}, userCreated=${seedRes.userCreated}, templatesSeeded=${seedRes.templatesSeeded})`
+      );
+    } catch (seedErr) {
+      console.warn('[Demo Mode] Auto-seed notice:', seedErr.message);
+    }
+  }
 
   return new Promise((resolve) => {
     server.listen(PORT, () => {
       console.log(`===============================================`);
-      console.log(`  NexusFlow Backend running on port ${PORT}`);
-      console.log(`  Health Check: http://localhost:${PORT}/api/health`);
-      console.log(`  Telemetry Ingest: http://localhost:${PORT}/api/ingest`);
-      console.log(`  WebSocket Server active at ws://localhost:${PORT}`);
+      console.log(`  NexusFlow Backend running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
+      console.log(`  Health Endpoint: /api/health`);
+      console.log(`  Telemetry Ingest: /api/ingest`);
+      console.log(`  WebSocket Telemetry Stream: active (heartbeat ${WS_HEARTBEAT_MS}ms)`);
+      if (isDemoMode()) {
+        console.log(`  DEMO_MODE: ENABLED (Public Sandbox Protections Active)`);
+      }
       console.log(`===============================================`);
       resolve(server);
     });
@@ -121,11 +201,13 @@ export const gracefulShutdown = async (signal = 'SIGINT') => {
   console.log(`\n[Shutdown] ${signal} signal received: initiating graceful shutdown...`);
 
   try {
-    // 1. Stop all active rule runner pipelines
+    // 1. Stop all active sensor simulations and rule runner pipelines
+    sensorSimulator.stopAllSimulations();
     ruleRunner.stopAll();
-    console.log('[Shutdown] Active rule pipelines stopped.');
+    console.log('[Shutdown] Active simulations and rule pipelines stopped.');
 
-    // 2. Disconnect WebSocket clients
+    // 2. Stop heartbeat and disconnect WebSocket clients
+    clearInterval(heartbeatInterval);
     if (wss) {
       wss.clients.forEach((client) => {
         client.close(1001, 'Server shutting down');
@@ -159,5 +241,8 @@ process.on('SIGINT', () => gracefulShutdown('SIGINT').then(() => process.exit(0)
 
 // If executed directly, start the server
 if (process.argv[1] && process.argv[1].endsWith('server.js')) {
-  startServer();
+  startServer().catch((err) => {
+    console.error(`\n[FATAL STARTUP ERROR]\n${err.message}\n`);
+    process.exit(1);
+  });
 }

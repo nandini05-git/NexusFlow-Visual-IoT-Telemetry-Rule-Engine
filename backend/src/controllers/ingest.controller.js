@@ -1,6 +1,18 @@
+import fs from 'fs';
 import Telemetry from '../models/Telemetry.js';
 import { getDBStatus } from '../config/db.js';
 import { telemetryBus } from '../compiler/telemetryBus.js';
+import { isDemoMode, isRegistrationEnabled } from '../config/env.js';
+
+let APP_VERSION = '1.0.0';
+try {
+  const pkgJson = JSON.parse(
+    fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
+  );
+  if (pkgJson.version) APP_VERSION = pkgJson.version;
+} catch {
+  // Fallback to default version string
+}
 
 const MAX_BATCH_SIZE = 10000;
 
@@ -40,9 +52,12 @@ export const getHealth = (req, res) => {
   const dbStatus = getDBStatus();
   return res.status(200).json({
     status: 'ok',
+    version: APP_VERSION,
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
     database: dbStatus,
+    demoMode: isDemoMode(),
+    registrationEnabled: isRegistrationEnabled(),
     service: 'NexusFlow Telemetry & Rule Engine',
   });
 };

@@ -2,10 +2,26 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { graphActivityStore } from '../utils/graphActivityStore';
 import { useAuth } from '../context/AuthContext';
 
+const resolveWebSocketUrl = () => {
+  const explicitWs = import.meta.env.VITE_WS_URL;
+  if (explicitWs && explicitWs.trim()) {
+    return explicitWs.trim().replace(/\/+$/, '');
+  }
+
+  const apiUrl = import.meta.env.VITE_API_URL;
+  if (apiUrl && apiUrl.trim()) {
+    return apiUrl.trim().replace(/\/+$/, '').replace(/^http/i, 'ws');
+  }
+
+  // Fallback: derive wss:// or ws:// from current browser origin via /ws proxy path
+  const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${wsProto}//${window.location.host}/ws`;
+};
+
 /**
  * useGraphActivity Hook
- * Connects to the backend WebSocket stream, routes nodeActivity and ruleFired
- * events to the graphActivityStore for the current active graph, and provides
+ * Connects to the backend WebSocket stream, maintains a proxy-safe heartbeat,
+ * routes nodeActivity and ruleFired events to graphActivityStore, and provides
  * real-time metrics for the canvas status strip.
  */
 export function useGraphActivity(currentGraphId, _isGraphActive = false) {
@@ -13,6 +29,7 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
   const [storeState, setStoreState] = useState(() => graphActivityStore.getStoreState());
   const socketRef = useRef(null);
   const reconnectTimerRef = useRef(null);
+  const heartbeatTimerRef = useRef(null);
 
   // Sync active graph ID with the activity store
   useEffect(() => {
@@ -30,14 +47,7 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
   const connectSocket = useCallback(() => {
     if (typeof window === 'undefined') return;
 
-    // Build WebSocket URL from API URL or current window host for Nginx reverse proxy
-    const apiUrl =
-      import.meta.env.VITE_API_URL !== undefined
-        ? import.meta.env.VITE_API_URL
-        : 'http://localhost:5000';
-    const wsUrl = apiUrl
-      ? apiUrl.replace(/^http/, 'ws')
-      : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`;
+    const wsUrl = resolveWebSocketUrl();
 
     try {
       const socket = new WebSocket(wsUrl);
@@ -54,11 +64,20 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
             })
           );
         }
+
+        // Keep connection alive behind hosted reverse proxies (25s ping)
+        if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
+        heartbeatTimerRef.current = setInterval(() => {
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 25000);
       };
 
       socket.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
+          if (data.type === 'pong') return;
 
           if (data.type === 'nodeActivity') {
             graphActivityStore.processNodeActivity(data.graphId, data.nodes);
@@ -72,7 +91,8 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
 
       socket.onclose = () => {
         socketRef.current = null;
-        // Auto-reconnect with exponential backoff (2s)
+        if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
+        // Auto-reconnect with 2s backoff
         reconnectTimerRef.current = setTimeout(connectSocket, 2000);
       };
 
@@ -89,6 +109,7 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
 
     return () => {
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
       if (socketRef.current) {
         socketRef.current.close();
       }
@@ -117,5 +138,3 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
     toggleLiveActivity,
   };
 }
-
-export default useGraphActivity;

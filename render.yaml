@@ -1,0 +1,72 @@
+# ==============================================================================
+# Render Blueprint for NexusFlow (Free-Tier Ready)
+# Docs: https://render.com/docs/blueprint-spec
+# NOTE: No secrets are stored here. Set MONGO_URI, JWT_SECRET, and CLIENT_ORIGIN
+#       in the Render Dashboard before launching.
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Backend Web Service (Express + Long-Lived WebSockets + RxJS RuleRunner)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: nexusflow-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: TRUST_PROXY
+        value: 1
+      - key: WS_HEARTBEAT_MS
+        value: 30000
+      - key: DEMO_MODE
+        value: "true"
+      - key: REGISTRATION_ENABLED
+        value: "true"
+      - key: DEMO_MAX_GRAPHS_PER_USER
+        value: "5"
+      - key: DEMO_MAX_WEBHOOK_TARGETS
+        value: "2"
+      - key: ALLOW_PRIVATE_WEBHOOKS
+        value: "false"
+      - key: WEBHOOK_ALLOWED_HOSTS
+        value: "httpbin.org"
+      - key: INGEST_RATE_LIMIT
+        value: "10000"
+      - key: TELEMETRY_RETENTION_DAYS
+        value: "30"
+      # Secrets & Deployment-Specific URLs (enter in Render Dashboard)
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false
+
+  # ----------------------------------------------------------------------------
+  # 2. Frontend Static Site (React 18 + Vite + React Flow)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: nexusflow-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      # Set these in Render Dashboard to point at your deployed nexusflow-backend URL:
+      # e.g. https://nexusflow-backend.onrender.com and wss://nexusflow-backend.onrender.com
+      - key: VITE_API_URL
+        sync: false
+      - key: VITE_WS_URL
+        sync: false

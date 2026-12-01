@@ -1,11 +1,52 @@
 import mongoose from 'mongoose';
 import DeliveryLog from '../models/DeliveryLog.js';
+import { getDemoLimits } from '../config/env.js';
 
 /**
  * Action Dispatcher Service
  * Handles outbound webhook dispatches with retries, exponential backoff,
- * SSRF protection, mock SMS deliveries, and persistent DeliveryLog recording.
+ * SSRF protection, demo-mode host allow-listing, mock SMS deliveries, and DeliveryLog recording.
  */
+
+/**
+ * Checks whether an outbound webhook target is permitted in DEMO_MODE.
+ * When DEMO_MODE=true, real outbound HTTP webhooks are blocked unless the target
+ * hostname is explicitly listed in WEBHOOK_ALLOWED_HOSTS.
+ */
+export const isWebhookAllowedInDemo = (urlString, env = process.env) => {
+  const { demoMode, webhookAllowedHosts } = getDemoLimits(env);
+  if (!demoMode) {
+    return { allowed: true };
+  }
+
+  try {
+    const parsed = new URL(urlString);
+    const hostname = parsed.hostname.toLowerCase().trim();
+
+    if (webhookAllowedHosts.length === 0) {
+      return {
+        allowed: false,
+        reason:
+          'Demo Mode Security: Outbound webhooks are disabled in public demo mode unless explicitly listed in WEBHOOK_ALLOWED_HOSTS.',
+      };
+    }
+
+    const isMatch = webhookAllowedHosts.some(
+      (allowedHost) => hostname === allowedHost || hostname.endsWith(`.${allowedHost}`)
+    );
+
+    if (!isMatch) {
+      return {
+        allowed: false,
+        reason: `Demo Mode Security: Outbound webhook target "${hostname}" is not in WEBHOOK_ALLOWED_HOSTS.`,
+      };
+    }
+
+    return { allowed: true };
+  } catch (err) {
+    return { allowed: false, reason: `Invalid target URL: ${err.message}` };
+  }
+};
 
 // Private / restricted IP CIDR and hostname check for SSRF prevention
 export const isSafeUrl = (urlString) => {
@@ -255,10 +296,17 @@ export const dispatchAction = async ({
     dispatchedAt: new Date().toISOString(),
   };
 
-  // SSRF Check for Webhooks
+  // SSRF + Demo Allow-List Check for Webhooks
   if (normalizedType === 'webhook') {
     const safetyCheck = isSafeUrl(target);
-    if (!safetyCheck.safe) {
+    const demoCheck = safetyCheck.safe ? isWebhookAllowedInDemo(target) : { allowed: true };
+    const blockReason = !safetyCheck.safe
+      ? safetyCheck.reason
+      : !demoCheck.allowed
+        ? demoCheck.reason
+        : null;
+
+    if (blockReason) {
       const executionTimeMs = Date.now() - startTime;
       let logDoc = null;
       if (mongoose.connection && mongoose.connection.readyState === 1) {
@@ -273,7 +321,7 @@ export const dispatchAction = async ({
             payload,
             status: 'blocked',
             attempts: 0,
-            error: safetyCheck.reason,
+            error: blockReason,
             executionTimeMs,
             completedAt: new Date(),
           });
@@ -285,7 +333,7 @@ export const dispatchAction = async ({
       return {
         success: false,
         status: 'blocked',
-        error: safetyCheck.reason,
+        error: blockReason,
         logId: logDoc?._id || null,
       };
     }
@@ -362,6 +410,16 @@ export const testAction = async ({ actionType, target, payload = {} }) => {
       };
     }
 
+    const demoCheck = isWebhookAllowedInDemo(target);
+    if (!demoCheck.allowed) {
+      return {
+        success: false,
+        status: 'blocked',
+        error: demoCheck.reason,
+        executionTimeMs: Date.now() - startTime,
+      };
+    }
+
     const testPayload = {
       event: 'test_action_dispatch',
       test: true,
@@ -398,6 +456,7 @@ export const testAction = async ({ actionType, target, payload = {} }) => {
 
 export default {
   isSafeUrl,
+  isWebhookAllowedInDemo,
   dispatchWebhookWithRetries,
   dispatchMockSms,
   dispatchAction,

@@ -82,3 +82,19 @@ export const testActionDispatch = async (payload) => {
   const res = await client.post('/api/actions/test', payload);
   return res.data;
 };
+
+// Bounded server-side Sensor Simulator endpoints (POST /api/simulate/*)
+export const startSensorSimulation = async (payload = {}) => {
+  const res = await client.post('/api/simulate/start', payload);
+  return res.data;
+};
+
+export const stopSensorSimulation = async () => {
+  const res = await client.post('/api/simulate/stop');
+  return res.data;
+};
+
+export const getSimulationStatus = async () => {
+  const res = await client.get('/api/simulate/status');
+  return res.data;
+};

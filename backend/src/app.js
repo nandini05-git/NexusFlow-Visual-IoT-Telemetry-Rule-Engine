@@ -7,13 +7,18 @@ import ingestRoutes from './routes/ingest.routes.js';
 import graphRoutes from './routes/graph.routes.js';
 import alertRoutes from './routes/alert.routes.js';
 import deliveryRoutes from './routes/delivery.routes.js';
+import simulateRoutes from './routes/simulate.routes.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { authLimiter, apiLimiter, ingestLimiter } from './middleware/rateLimiters.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
+import { isOriginAllowed } from './config/env.js';
 
 dotenv.config();
 
 const app = express();
+
+// Trust first reverse-proxy hop (Render, Railway, Nginx, Cloudflare) for accurate rate-limiting & IP logging
+app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) || 1 : 1);
 
 // Security headers with Helmet
 app.use(helmet());
@@ -21,10 +26,19 @@ app.use(helmet());
 // Unique Request ID & structured request duration logger
 app.use(requestIdMiddleware);
 
-// Middleware
+// Strict origin CORS policy (uses CLIENT_ORIGIN; rejects unauthorized origins)
 app.use(
   cors({
-    origin: '*', // Allow frontend development requests
+    origin: (origin, callback) => {
+      if (isOriginAllowed(origin)) {
+        return callback(null, true);
+      }
+      const corsErr = new Error(`CORS policy: Origin "${origin}" is not permitted.`);
+      corsErr.statusCode = 403;
+      corsErr.isOperational = true;
+      return callback(corsErr, false);
+    },
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'X-Request-Id'],
   })
@@ -56,14 +70,18 @@ app.get('/', (req, res) => {
       alerts: 'GET /api/alerts?graphId=&limit= (Protected)',
       deliveries: 'GET /api/deliveries?graphId=&status=&limit= (Protected)',
       testAction: 'POST /api/actions/test (Protected)',
+      simulateStart: 'POST /api/simulate/start (Protected)',
+      simulateStop: 'POST /api/simulate/stop (Protected)',
+      simulateStatus: 'GET /api/simulate/status (Protected)',
     },
   });
 });
 
-// Auth, Ingestion, Rule Graph, Alert, and Delivery routes with targeted rate limiters
+// Auth, Ingestion, Rule Graph, Alert, Delivery & Simulator routes with targeted rate limiters
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api', ingestLimiter, ingestRoutes);
 app.use('/api', apiLimiter, deliveryRoutes);
+app.use('/api/simulate', apiLimiter, simulateRoutes);
 app.use('/api/graphs', apiLimiter, graphRoutes);
 app.use('/api/alerts', apiLimiter, alertRoutes);
 

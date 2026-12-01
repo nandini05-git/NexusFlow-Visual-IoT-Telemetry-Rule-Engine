@@ -1,9 +1,9 @@
 import axios from 'axios';
 
-const baseURL =
-  import.meta.env.VITE_API_URL !== undefined
-    ? import.meta.env.VITE_API_URL
-    : 'http://localhost:5000';
+// Derive API base URL from VITE_API_URL; empty string uses same-origin / reverse-proxy (/api/...)
+const baseURL = import.meta.env.VITE_API_URL
+  ? import.meta.env.VITE_API_URL.replace(/\/+$/, '')
+  : '';
 
 const client = axios.create({
   baseURL,

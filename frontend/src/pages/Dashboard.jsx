@@ -4,7 +4,15 @@ import Canvas from '../components/Canvas';
 import Sidebar from '../components/Sidebar';
 import DeliveriesPanel from '../components/DeliveriesPanel';
 import { checkHealth, getTelemetry, getTelemetryStats } from '../api/client';
-import { fetchAlerts, fetchUserGraphs, deleteRuleGraph, updateRuleGraph } from '../api/graphs';
+import {
+  fetchAlerts,
+  fetchUserGraphs,
+  deleteRuleGraph,
+  updateRuleGraph,
+  startSensorSimulation,
+  stopSensorSimulation,
+  getSimulationStatus,
+} from '../api/graphs';
 import { useAuth } from '../context/AuthContext';
 import {
   Activity,
@@ -29,6 +37,9 @@ import {
   Zap,
   Send,
   ExternalLink,
+  Play,
+  Square,
+  Info,
 } from 'lucide-react';
 
 export default function Dashboard() {
@@ -40,9 +51,20 @@ export default function Dashboard() {
     status: 'checking',
     database: 'checking',
     service: '',
+    demoMode: false,
+    registrationEnabled: true,
     error: null,
   });
   const [isRefreshingHealth, setIsRefreshingHealth] = useState(false);
+
+  // Built-in Bounded Sensor Simulation State
+  const [simStatus, setSimStatus] = useState({
+    running: false,
+    remainingSeconds: 0,
+    count: 0,
+  });
+  const [simLoading, setSimLoading] = useState(false);
+  const [simNotice, setSimNotice] = useState(null);
 
   // Telemetry Feed & Stats
   const [recentTelemetry, setRecentTelemetry] = useState([]);
@@ -80,6 +102,8 @@ export default function Dashboard() {
         status: data.status === 'ok' ? 'online' : 'degraded',
         database: data.database || 'unknown',
         service: data.service || 'NexusFlow Engine',
+        demoMode: Boolean(data.demoMode),
+        registrationEnabled: data.registrationEnabled !== false,
         error: null,
       });
     } catch (err) {
@@ -87,12 +111,52 @@ export default function Dashboard() {
         status: 'offline',
         database: 'unreachable',
         service: 'NexusFlow Engine',
+        demoMode: false,
+        registrationEnabled: true,
         error: err.message || 'Cannot connect to backend',
       });
     } finally {
       setIsRefreshingHealth(false);
     }
   }, []);
+
+  const refreshSimStatus = useCallback(async () => {
+    try {
+      const res = await getSimulationStatus();
+      if (res?.status) {
+        setSimStatus(res.status);
+      }
+    } catch {
+      // Non-critical status poll
+    }
+  }, []);
+
+  const handleToggleSimulation = async () => {
+    setSimLoading(true);
+    setSimNotice(null);
+    try {
+      if (simStatus.running) {
+        await stopSensorSimulation();
+        setSimStatus({ running: false, remainingSeconds: 0, count: 0 });
+      } else {
+        const res = await startSensorSimulation({
+          deviceId: 'turbine-01',
+          sensorType: 'temperature',
+          unit: '°C',
+        });
+        if (res?.status) {
+          setSimStatus(res.status);
+        }
+        fetchTelemetryData();
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || 'Simulation action failed';
+      setSimNotice(msg);
+      refreshSimStatus();
+    } finally {
+      setSimLoading(false);
+    }
+  };
 
   // Fetch Recent Telemetry & Stats (Refreshes every 5s)
   const fetchTelemetryData = useCallback(async () => {
@@ -156,6 +220,7 @@ export default function Dashboard() {
     fetchTelemetryData();
     loadAlerts();
     loadUserGraphs();
+    refreshSimStatus();
 
     // Auto-refresh telemetry & alerts every 5 seconds
     const interval = setInterval(() => {
@@ -172,7 +237,16 @@ export default function Dashboard() {
       clearInterval(interval);
       clearInterval(healthInterval);
     };
-  }, [fetchHealth, fetchTelemetryData, loadAlerts, loadUserGraphs]);
+  }, [fetchHealth, fetchTelemetryData, loadAlerts, loadUserGraphs, refreshSimStatus]);
+
+  // Countdown tick while built-in simulation is active
+  useEffect(() => {
+    if (!simStatus.running) return;
+    const tick = setInterval(() => {
+      refreshSimStatus();
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [simStatus.running, refreshSimStatus]);
 
   const handleLogout = () => {
     logout();
@@ -216,10 +290,43 @@ export default function Dashboard() {
             <h1 className="brand-title">NexusFlow</h1>
             <p className="brand-tagline">Visual IoT Telemetry & Rule Engine</p>
           </div>
-          <span className="version-pill">Week 2 • Day 2</span>
+          <span className="version-pill">
+            {healthStatus.demoMode ? 'Public Demo Sandbox' : 'v1.0 • Live Engine'}
+          </span>
         </div>
 
         <div className="header-right">
+          {/* Built-in Bounded Sensor Simulator Button */}
+          <button
+            onClick={handleToggleSimulation}
+            disabled={simLoading}
+            className={`toggle-drawer-btn ${simStatus.running ? 'active' : ''}`}
+            style={{
+              borderColor: simStatus.running
+                ? 'rgba(34, 197, 94, 0.6)'
+                : 'rgba(56, 189, 248, 0.35)',
+              background: simStatus.running
+                ? 'rgba(34, 197, 94, 0.16)'
+                : 'rgba(56, 189, 248, 0.12)',
+              color: simStatus.running ? '#86efac' : '#7dd3fc',
+            }}
+            title={
+              simNotice ||
+              'Stream simulated Turbine-01 telemetry for ~60s directly into the active engine'
+            }
+          >
+            {simStatus.running ? (
+              <>
+                <Square size={13} />
+                <span>Stop Sim ({simStatus.remainingSeconds}s)</span>
+              </>
+            ) : (
+              <>
+                <Play size={14} />
+                <span>Simulate Sensor</span>
+              </>
+            )}
+          </button>
           {/* Backend Status Badge */}
           <div
             className={`status-badge ${
@@ -349,6 +456,52 @@ export default function Dashboard() {
           </div>
         </div>
       </header>
+
+      {/* Public Demo Sandbox Banner */}
+      {healthStatus.demoMode && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            padding: '8px 16px',
+            background: 'rgba(245, 158, 11, 0.12)',
+            borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+            color: '#fcd34d',
+            fontSize: '0.82rem',
+            fontWeight: 500,
+          }}
+        >
+          <Info size={15} />
+          <span>
+            <strong>Public Demo Mode:</strong> Shared sandbox environment. Graphs are capped at 5
+            per user, outbound webhooks are restricted to allow-listed hosts, and data may be
+            periodically reset.
+          </span>
+        </div>
+      )}
+
+      {simNotice && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            padding: '6px 16px',
+            background: 'rgba(239, 68, 68, 0.12)',
+            borderBottom: '1px solid rgba(239, 68, 68, 0.3)',
+            color: '#fca5a5',
+            fontSize: '0.8rem',
+          }}
+        >
+          <AlertCircle size={14} />
+          <span>{simNotice}</span>
+        </div>
+      )}
 
       {/* Main Workspace Layout */}
       <div className="nexus-workspace">

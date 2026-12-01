@@ -4,9 +4,10 @@ export const notFoundHandler = (req, res, next) => {
   next(error);
 };
 
-export const errorHandler = (err, req, res, next) => {
+export const errorHandler = (err, req, res, _next) => {
   const statusCode =
     res.statusCode && res.statusCode !== 200 ? res.statusCode : err.statusCode || 500;
+  const isProd = process.env.NODE_ENV === 'production';
 
   // Mongoose validation error
   if (err.name === 'ValidationError') {
@@ -28,7 +29,7 @@ export const errorHandler = (err, req, res, next) => {
   ) {
     return res.status(400).json({
       error: 'Invalid JSON payload received',
-      details: err.message,
+      details: isProd ? null : err.message,
       success: false,
       message: 'Invalid JSON payload received',
     });
@@ -48,17 +49,23 @@ export const errorHandler = (err, req, res, next) => {
   if (err.name === 'CastError') {
     return res.status(400).json({
       error: `Invalid format for field ${err.path}`,
-      details: err.message,
+      details: isProd ? null : err.message,
       success: false,
       message: `Invalid format for field ${err.path}`,
     });
   }
 
+  // Never leak stack traces or internal server exception messages on 5xx in production
+  const hideInternalDetails = isProd && statusCode >= 500 && !err.isOperational;
+  const safeMessage = hideInternalDetails
+    ? 'Internal Server Error'
+    : err.message || 'Internal Server Error';
+
   res.status(statusCode).json({
-    error: err.message || 'Internal Server Error',
-    details: err.details || null,
+    error: safeMessage,
+    details: hideInternalDetails ? null : err.details || null,
     success: false,
-    message: err.message || 'Internal Server Error',
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
+    message: safeMessage,
+    ...(!isProd && process.env.NODE_ENV === 'development' && { stack: err.stack }),
   });
 };

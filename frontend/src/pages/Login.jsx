@@ -1,7 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Radio, Mail, Lock, Eye, EyeOff, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
+import { checkHealth } from '../api/client';
+import {
+  Radio,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  AlertCircle,
+  Loader2,
+  Sparkles,
+} from 'lucide-react';
 
 export default function Login() {
   const [formData, setFormData] = useState({
@@ -13,6 +24,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDemoMode, setIsDemoMode] = useState(false);
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -26,7 +38,22 @@ export default function Login() {
       setServerError(redirectMsg);
       sessionStorage.removeItem('auth_redirect_message');
     }
+
+    checkHealth()
+      .then((res) => {
+        if (res?.demoMode) setIsDemoMode(true);
+      })
+      .catch(() => {});
   }, []);
+
+  const fillDemoCredentials = () => {
+    setFormData({
+      email: 'demo@nexusflow.io',
+      password: 'DemoUser2026!',
+    });
+    setErrors({});
+    setServerError('');
+  };
 
   const validate = () => {
     const newErrors = {};
@@ -95,6 +122,49 @@ export default function Login() {
           <div className="auth-error-banner" role="alert">
             <AlertCircle size={18} className="flex-shrink-0" />
             <span>{serverError}</span>
+          </div>
+        )}
+
+        {/* Public Demo Mode Quick-Fill Notice */}
+        {isDemoMode && (
+          <div
+            style={{
+              marginBottom: '16px',
+              padding: '12px',
+              borderRadius: '10px',
+              background: 'rgba(56, 189, 248, 0.08)',
+              border: '1px solid rgba(56, 189, 248, 0.3)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              fontSize: '0.82rem',
+              color: '#bae6fd',
+            }}
+          >
+            <div>
+              <strong>Public Demo Mode:</strong> Data resets periodically.
+            </div>
+            <button
+              type="button"
+              onClick={fillDemoCredentials}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 10px',
+                borderRadius: '6px',
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                background: 'rgba(56, 189, 248, 0.16)',
+                color: '#e0f2fe',
+                fontWeight: 600,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <Sparkles size={13} />
+              Use Demo Account
+            </button>
           </div>
         )}
 

@@ -4,6 +4,35 @@ All notable changes to the **NexusFlow** Visual IoT Telemetry & Rule Engine are 
 
 ---
 
+## [Deployment Readiness] - 2026-12-01
+
+### Added
+- **Production Configuration & Startup Validation (`backend/src/config/env.js`)**:
+  - Added fail-fast `validateEnv()` check verifying `JWT_SECRET` (minimum 32 chars, no placeholders), `MONGO_URI`, and `CLIENT_ORIGIN` (no wildcard `*`) when `NODE_ENV=production`.
+  - Added `trust proxy` (`app.set('trust proxy', 1)`) for hosted reverse-proxy environments.
+  - Enhanced `GET /api/health` with `version`, `uptime`, `database`, `demoMode`, and `registrationEnabled` (no secrets exposed).
+- **WebSocket Proxy & Origin Hardening (`backend/server.js`)**:
+  - Enforced strict origin checking on WebSocket upgrades using `CLIENT_ORIGIN`.
+  - Added bidirectional ping/pong heartbeat (`WS_HEARTBEAT_MS`, default 30s) to keep idle `wss://` proxy connections alive.
+  - Added graceful handling and actionable diagnostic logs in `db.js` when managed MongoDB users lack `createCollection` privileges.
+- **Public Demo Mode & Built-in Sensor Simulator**:
+  - Added `DEMO_MODE=true` support: auto-seeds `demo@nexusflow.io` + 3 templates on startup (`demoSeeder.js`), enforces `REGISTRATION_ENABLED`, caps rule graphs per user (`DEMO_MAX_GRAPHS_PER_USER=5`), caps webhook nodes per graph (`DEMO_MAX_WEBHOOK_TARGETS=2`), restricts outbound webhooks to `WEBHOOK_ALLOWED_HOSTS` while preserving SSRF protection (`ALLOW_PRIVATE_WEBHOOKS=false`), and displays a public sandbox banner on `/dashboard` and `/login`.
+  - Added bounded server-side simulator (`sensorSimulator.js` + `/api/simulate/start`, `/stop`, `/status`) triggered via the **Simulate Sensor** button in the Dashboard header (1 simulation per user, ~60s bounded duration, cleaned up on shutdown).
+  - Added nightly demo cleanup utility (`backend/scripts/resetDemo.js`).
+- **Deployment Guide, Blueprints & Tests**:
+  - Added `docs/DEPLOYMENT.md` (Atlas M0 Free Tier + Render Web Service + Static Site + troubleshooting).
+  - Added `docs/ENVIRONMENT.md` detailing every backend, frontend, and Docker variable.
+  - Added `render.yaml` and `frontend/public/_redirects` for zero-secret blueprint deployments and SPA fallback routing.
+  - Added `backend/tests/production.test.js` covering startup env validation, production error masking, CORS rejection, WS origin rejection, simulator limits, and demo webhook allow-listing.
+
+### Changed
+- **Zero Hardcoded Localhost URLs in Frontend**:
+  - Updated `frontend/src/api/client.js` and `frontend/src/hooks/useGraphActivity.js` to derive API and WebSocket URLs (`VITE_API_URL`, `VITE_WS_URL`) dynamically from environment or `window.location`.
+- **Production Error Handling (`errorHandler.js`)**:
+  - Ensured `NODE_ENV=production` suppresses stack traces and internal exception details on unhandled 500 responses.
+
+---
+
 ## [Post-Review Hardening] - 2026-11-30
 
 ### Added

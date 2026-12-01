@@ -2,6 +2,23 @@ import RuleGraph from '../models/RuleGraph.js';
 import { parseGraph } from '../compiler/graphParser.js';
 import { compileGraph } from '../compiler/compileGraph.js';
 import ruleRunner from '../compiler/ruleRunner.js';
+import { getDemoLimits } from '../config/env.js';
+
+const validateDemoGraphLimits = (graphPayload) => {
+  const { demoMode, maxWebhookTargetsPerGraph } = getDemoLimits();
+  if (!demoMode || !graphPayload?.nodes) return null;
+
+  const webhookNodes = graphPayload.nodes.filter(
+    (node) =>
+      node.type === 'actionTrigger' &&
+      (node.data?.actionType === 'webhook' || node.data?.actionType === 'WEBHOOK')
+  );
+
+  if (webhookNodes.length > maxWebhookTargetsPerGraph) {
+    return `Demo Mode limit: maximum ${maxWebhookTargetsPerGraph} webhook action targets allowed per graph.`;
+  }
+  return null;
+};
 
 /**
  * Graph Controller
@@ -21,7 +38,26 @@ export const createGraph = async (req, res, next) => {
       });
     }
 
+    const demoLimits = getDemoLimits();
+    if (demoLimits.demoMode) {
+      const existingCount = await RuleGraph.countDocuments({ owner: req.user._id });
+      if (existingCount >= demoLimits.maxGraphsPerUser) {
+        return res.status(403).json({
+          success: false,
+          message: `Demo Mode limit reached: maximum ${demoLimits.maxGraphsPerUser} rule graphs per user. Please update or delete an existing graph.`,
+        });
+      }
+    }
+
     const graphPayload = graph || { version: '1.0.0', nodes: [], edges: [] };
+
+    const demoWebhookErr = validateDemoGraphLimits(graphPayload);
+    if (demoWebhookErr) {
+      return res.status(403).json({
+        success: false,
+        message: demoWebhookErr,
+      });
+    }
 
     // Validate graph structure if nodes are provided
     if (graphPayload.nodes && graphPayload.nodes.length > 0) {
@@ -139,6 +175,13 @@ export const updateGraph = async (req, res, next) => {
     }
 
     if (graph !== undefined) {
+      const demoWebhookErr = validateDemoGraphLimits(graph);
+      if (demoWebhookErr) {
+        return res.status(403).json({
+          success: false,
+          message: demoWebhookErr,
+        });
+      }
       if (graph.nodes && graph.nodes.length > 0) {
         try {
           parseGraph(graph);

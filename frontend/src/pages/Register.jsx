@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { checkHealth } from '../api/client';
 import {
   Radio,
   User,
@@ -26,9 +27,20 @@ export default function Register() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [serverError, setServerError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [registrationClosed, setRegistrationClosed] = useState(false);
 
   const { register } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    checkHealth()
+      .then((res) => {
+        if (res && res.registrationEnabled === false) {
+          setRegistrationClosed(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const validate = () => {
     const newErrors = {};
@@ -112,6 +124,19 @@ export default function Register() {
           <div className="auth-error-banner" role="alert">
             <AlertCircle size={18} className="flex-shrink-0" />
             <span>{serverError}</span>
+          </div>
+        )}
+
+        {registrationClosed && (
+          <div className="auth-error-banner" role="status">
+            <AlertCircle size={18} className="flex-shrink-0" />
+            <span>
+              Public registration is disabled in this Demo Mode environment.{' '}
+              <Link to="/login" className="auth-link" style={{ textDecoration: 'underline' }}>
+                Sign in with the demo account
+              </Link>
+              .
+            </span>
           </div>
         )}
 

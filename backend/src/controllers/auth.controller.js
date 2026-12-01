@@ -1,9 +1,10 @@
 import jwt from 'jsonwebtoken';
 import { validationResult } from 'express-validator';
 import User from '../models/User.js';
+import { getJwtSecret, isRegistrationEnabled } from '../config/env.js';
 
 const generateToken = (user) => {
-  const secret = process.env.JWT_SECRET || 'nexusflow_jwt_secret_key_production_random_string_2026';
+  const secret = getJwtSecret();
   const expiresIn = process.env.JWT_EXPIRES_IN || '7d';
   return jwt.sign(
     {
@@ -19,6 +20,13 @@ const generateToken = (user) => {
 // POST /api/auth/register
 export const register = async (req, res, next) => {
   try {
+    if (!isRegistrationEnabled()) {
+      return res.status(403).json({
+        success: false,
+        message:
+          'New user registration is disabled in this demo environment. Please sign in with the demo account.',
+      });
+    }
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       return res.status(400).json({

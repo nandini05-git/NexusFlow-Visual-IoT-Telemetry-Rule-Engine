@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
+import { getMongoUri, isProduction } from './env.js';
 
 /**
  * Verifies or provisions the native MongoDB Time-Series collection.
- * Catches and logs collection existence cleanly.
+ * Handles managed MongoDB (e.g. Atlas M0) least-privilege errors gracefully.
  */
 export const verifyTimeSeriesCollection = async (connection) => {
   if (!connection || !connection.db) return;
@@ -36,6 +37,16 @@ export const verifyTimeSeriesCollection = async (connection) => {
       } catch (createErr) {
         if (createErr.code === 48 || createErr.codeName === 'NamespaceExists') {
           console.log('[MongoDB] Collection "telemetries" already initialized.');
+        } else if (
+          createErr.code === 13 ||
+          createErr.codeName === 'Unauthorized' ||
+          /not authorized|requires.*privilege|unauthorized/i.test(createErr.message)
+        ) {
+          console.error(
+            `[MongoDB] Privilege Error: Database user lacks "createCollection" privilege on "${db.databaseName}". ` +
+              `Native Time-Series collection "telemetries" requires MongoDB 5.0+ (supported on Atlas M0 Free Tier) and ` +
+              `"dbAdmin" role (or pre-creating "telemetries" with timeField="timestamp", metaField="metadata", granularity="seconds" via Atlas UI).`
+          );
         } else {
           console.warn('[MongoDB] Notice on creating timeseries collection:', createErr.message);
         }
@@ -47,6 +58,12 @@ export const verifyTimeSeriesCollection = async (connection) => {
         `[MongoDB] Verified collection "telemetries": type="${coll.type || 'normal'}", isTimeSeries=${isTimeSeries}`,
         coll.options?.timeseries ? JSON.stringify(coll.options.timeseries) : ''
       );
+
+      if (!isTimeSeries) {
+        console.warn(
+          '[MongoDB] Warning: Existing "telemetries" collection is not a native Time-Series collection.'
+        );
+      }
 
       // If retention is configured, apply collMod if needed
       if (expireAfterSeconds) {
@@ -66,8 +83,7 @@ export const verifyTimeSeriesCollection = async (connection) => {
 };
 
 export const connectDB = async () => {
-  const mongoURI =
-    process.env.MONGODB_URI || process.env.MONGO_URI || 'mongodb://localhost:27017/nexusflow';
+  const mongoURI = getMongoUri();
 
   try {
     const conn = await mongoose.connect(mongoURI, {
@@ -81,6 +97,9 @@ export const connectDB = async () => {
     return conn;
   } catch (error) {
     console.error(`[MongoDB] Connection error: ${error.message}`);
+    if (isProduction()) {
+      throw new Error(`Database connection failed in production: ${error.message}`);
+    }
     console.warn(
       `[MongoDB] Running without persistent DB connection. Set valid MONGO_URI in .env to persist telemetry.`
     );

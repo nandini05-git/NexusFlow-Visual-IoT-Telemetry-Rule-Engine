@@ -4,7 +4,19 @@
 
 NexusFlow is an enterprise-grade IoT telemetry ingestion pipeline and reactive rule engine built on the **MERN** stack (MongoDB, Express, React, Node.js). It enables engineers to ingest high-frequency IoT sensor telemetry into native MongoDB Time-Series collections, visually model event-driven processing pipelines using an interactive node canvas powered by React Flow, and compile visual Directed Acyclic Graphs (DAGs) into executable **RxJS reactive event streams**.
 
-For a comprehensive beginner-friendly onboarding guide with factory manager analogies and architecture deep-dives, see [**`docs/PROJECT_EXPLAINED.md`**](file:///c:/NexusFlow/docs/PROJECT_EXPLAINED.md). For contributor guidelines, test procedures, and end-to-end instructions for adding new canvas nodes and action dispatchers, see [**`docs/DEVELOPMENT.md`**](file:///c:/NexusFlow/docs/DEVELOPMENT.md). Release history is tracked in [**`CHANGELOG.md`**](file:///c:/NexusFlow/CHANGELOG.md).
+For a comprehensive beginner-friendly onboarding guide with factory manager analogies and architecture deep-dives, see [**`docs/PROJECT_EXPLAINED.md`**](file:///c:/NexusFlow/docs/PROJECT_EXPLAINED.md). For contributor guidelines, test procedures, and end-to-end instructions for adding new canvas nodes and action dispatchers, see [**`docs/DEVELOPMENT.md`**](file:///c:/NexusFlow/docs/DEVELOPMENT.md). For free-tier cloud deployment and environment setup, see [**`docs/DEPLOYMENT.md`**](file:///c:/NexusFlow/docs/DEPLOYMENT.md) and [**`docs/ENVIRONMENT.md`**](file:///c:/NexusFlow/docs/ENVIRONMENT.md). Release history is tracked in [**`CHANGELOG.md`**](file:///c:/NexusFlow/CHANGELOG.md).
+
+---
+
+## 🌐 Live Demo & Cloud Deployment
+
+> **Public Demo Sandbox (Deployable via [`render.yaml`](file:///c:/NexusFlow/render.yaml))**:
+> - **Frontend Workspace URL**: `<DEPLOYED_FRONTEND_URL>` *(set `VITE_API_URL` and `VITE_WS_URL` in host dashboard)*
+> - **Backend API & Health Check**: `<DEPLOYED_BACKEND_URL>/api/health`
+> - **Demo Credentials** (when `DEMO_MODE=true`): `demo@nexusflow.io` / `DemoUser2026!`
+> - **Built-in Simulator**: Log in to `/dashboard` and click **Simulate Sensor** in the top bar to stream 60 seconds of live Turbine-01 telemetry, glowing wires, and alerts directly in the browser without CLI scripts.
+
+See [**`docs/DEPLOYMENT.md`**](file:///c:/NexusFlow/docs/DEPLOYMENT.md) for the step-by-step free-tier deployment walkthrough (MongoDB Atlas M0 + Render Web Service + Static Site) and [**`docs/ENVIRONMENT.md`**](file:///c:/NexusFlow/docs/ENVIRONMENT.md) for the complete environment variable matrix.
 
 ---
 

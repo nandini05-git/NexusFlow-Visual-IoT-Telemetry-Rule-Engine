@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { getJwtSecret } from '../config/env.js';
 
 export const requireAuth = async (req, res, next) => {
   try {
@@ -16,8 +17,7 @@ export const requireAuth = async (req, res, next) => {
       });
     }
 
-    const secret =
-      process.env.JWT_SECRET || 'nexusflow_jwt_secret_key_production_random_string_2026';
+    const secret = getJwtSecret();
     let decoded;
 
     try {
