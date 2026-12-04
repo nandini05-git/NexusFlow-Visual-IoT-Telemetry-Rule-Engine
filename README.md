@@ -1,22 +1,65 @@
-# NexusFlow - Visual IoT Telemetry & Rule Engine
+# NexusFlow — Visual IoT Telemetry & Rule Engine
 
 [![CI](https://github.com/nandini05-git/NexusFlow-Visual-IoT-Telemetry-Rule-Engine/actions/workflows/ci.yml/badge.svg)](https://github.com/nandini05-git/NexusFlow-Visual-IoT-Telemetry-Rule-Engine/actions/workflows/ci.yml)
 
-NexusFlow is an enterprise-grade IoT telemetry ingestion pipeline and reactive rule engine built on the **MERN** stack (MongoDB, Express, React, Node.js). It enables engineers to ingest high-frequency IoT sensor telemetry into native MongoDB Time-Series collections, visually model event-driven processing pipelines using an interactive node canvas powered by React Flow, and compile visual Directed Acyclic Graphs (DAGs) into executable **RxJS reactive event streams**.
+**NexusFlow** is a visual, zero-code IoT telemetry platform and reactive rule engine built on the MERN stack (**MongoDB Time-Series**, **Express**, **React + React Flow**, **Node.js + RxJS**). Operations and reliability engineers can ingest high-frequency device readings into compressed MongoDB Time-Series collections, visually wire event-driven monitoring pipelines on an interactive browser canvas, compile directed acyclic graphs (DAGs) into live RxJS streams without server restarts, watch telemetry traverse edges in real time over WebSockets, and trigger SSRF-protected webhooks or SMS alerts with full audit logs.
 
-For a comprehensive beginner-friendly onboarding guide with factory manager analogies and architecture deep-dives, see [**`docs/PROJECT_EXPLAINED.md`**](file:///c:/NexusFlow/docs/PROJECT_EXPLAINED.md). For contributor guidelines, test procedures, and end-to-end instructions for adding new canvas nodes and action dispatchers, see [**`docs/DEVELOPMENT.md`**](file:///c:/NexusFlow/docs/DEVELOPMENT.md). For free-tier cloud deployment and environment setup, see [**`docs/DEPLOYMENT.md`**](file:///c:/NexusFlow/docs/DEPLOYMENT.md) and [**`docs/ENVIRONMENT.md`**](file:///c:/NexusFlow/docs/ENVIRONMENT.md). Release history is tracked in [**`CHANGELOG.md`**](file:///c:/NexusFlow/CHANGELOG.md).
+> Documentation Hub: [**`docs/README.md`**](docs/README.md) · Architecture Guide: [**`docs/PROJECT_EXPLAINED.md`**](docs/PROJECT_EXPLAINED.md) · Developer Guide: [**`docs/DEVELOPMENT.md`**](docs/DEVELOPMENT.md) · Deployment: [**`docs/DEPLOYMENT.md`**](docs/DEPLOYMENT.md) · Quality Report (`v1.0.0`): [**`docs/quality-report.md`**](docs/quality-report.md) · Changelog: [**`CHANGELOG.md`**](CHANGELOG.md)
+
+---
+
+## ✨ Features
+
+- **High-Throughput Time-Series Ingestion**: Single (`POST /api/ingest`) and unordered batched (`POST /api/ingest/batch`, up to 10,000 points/request) endpoints writing to native MongoDB Time-Series collections (`~6.89 bytes/doc` compressed on disk).
+- **No-Code React Flow Rule Canvas**: Drag-and-drop custom nodes for **Data Sources** (Turbine, Temperature, Custom Device), **Math Operations** (Threshold, Moving Average, Sum, Min, Max), and **Action Triggers** (SMS Alert, REST Webhook) with Undo/Redo, Auto-Layout, Draft-07 JSON Schema export, and pre-built templates.
+- **Dynamic Server-Side RxJS Compiler**: Validates DAGs using Kahn's topological sort (`graphParser.js`), rejects cycles and orphan nodes cleanly, compiles shared multi-branch RxJS streams (`compileGraph.js`), and hot-activates/deactivates rules in memory (`ruleRunner.js`) with alert cooldown suppression.
+- **Real-Time Wire Glow & Live Dashboard**: Throttled 5 Hz (200 ms) WebSocket telemetry (`ws`) lights up active `GlowEdge` connectors and node telemetry badges while polling/streaming alerts, throughput stats, and an interactive **Simulate Sensor** demo trigger.
+- **SSRF Firewall & Delivery Audit Trail**: Blocks loopback, RFC 1918 private subnets, non-HTTP protocols, and cloud metadata endpoints (`169.254.169.254`) on both frontend validation and backend dispatch, recording 3-attempt exponential backoff retries in `DeliveryLog`.
+- **CI, Docker & Cloud Ready**: Multi-stage non-root Docker Compose stack, fail-fast production startup checks, GitHub Actions CI (`backend`, `frontend`, `e2e`), `c8`/`vitest` coverage thresholds, and WCAG 2.1 AA Playwright + Axe browser verification.
+
+---
+
+## 🔄 How It Works
+
+1. **Ingest Telemetry**: Devices, HTTP clients, or the built-in **Simulate Sensor** runner push timestamped readings (`deviceId`, `metric`, `value`) via `/api/ingest`, writing to MongoDB Time-Series storage and emitting each reading onto the in-memory RxJS `telemetryBus`.
+2. **Design Visual Pipelines**: Engineers assemble rules on the React Flow canvas by wiring Data Source nodes into sliding-window Math Operations and Action Trigger nodes, with instant client-side validation in the Problems panel.
+3. **Compile & Validate DAGs**: Clicking **Compile Check** or **Activate** posts the graph to Express, where Kahn's topological sort verifies acyclicity and compiles each branch into a shared `.pipe(share())` RxJS subscription.
+4. **Stream Live Wire Glow**: While telemetry flows through active rules, `activityTracker` aggregates events at 5 Hz over WebSockets so the canvas animates active wires (`.glow-edge-hot`) and updates live metric badges on nodes.
+5. **Dispatch Protected Alerts**: Threshold breaches record deduplicated `AlertEvent` records (respecting node cooldown windows) and execute mock SMS notifications or SSRF-verified webhook HTTP requests with retry telemetry logged to `DeliveryLog`.
+
+---
+
+## 📸 Screenshots
+
+> [!NOTE]
+> Placeholders below point to `docs/images/`. Capture and drop the matching PNG files into `docs/images/` (see [docs/screenshots-checklist.md](docs/screenshots-checklist.md) for capture steps) to render previews directly in GitHub.
+
+| Preview | Target Path | Expected Visual Content |
+| :--- | :--- | :--- |
+| ![NexusFlow Landing Page hero and workflow overview](docs/images/01-landing-page.png) | `docs/images/01-landing-page.png` | Hero section, stack highlights, and navigation CTAs (`/`) |
+| ![NexusFlow Visual Rule Canvas with Turbine Overheat Sentinel template loaded](docs/images/02-visual-rule-canvas.png) | `docs/images/02-visual-rule-canvas.png` | React Flow canvas, node palette, custom config nodes, and top toolbar (`/dashboard`) |
+| ![NexusFlow Active Canvas showing live GlowEdge animation and LIVE node badges](docs/images/03-live-wire-glow.png) | `docs/images/03-live-wire-glow.png` | Active rule (`ACTIVE` badge) with animated cyan wires during live sensor streaming |
+| ![NexusFlow Triggered Alerts and Webhook Deliveries drawers](docs/images/04-alerts-and-deliveries.png) | `docs/images/04-alerts-and-deliveries.png` | Alert history cards, cooldown status, and webhook retry/HTTP status `DeliveryLog` inspector |
+| ![NexusFlow Compile Check success and cycle/SSRF validation diagnostics](docs/images/05-compile-validation.png) | `docs/images/05-compile-validation.png` | Problems panel and topological Compile Check output / blocked `169.254.169.254` validation state |
+
+**Screenshots needed in `docs/images/`**:
+- `docs/images/01-landing-page.png` — Landing page (`/`)
+- `docs/images/02-visual-rule-canvas.png` — Dashboard with Turbine Overheat Sentinel template loaded (`/dashboard`)
+- `docs/images/03-live-wire-glow.png` — Active graph with live glowing wires and updated metric values
+- `docs/images/04-alerts-and-deliveries.png` — Triggered Alerts drawer and Outbound Deliveries inspector
+- `docs/images/05-compile-validation.png` — Compile Check modal / Problems panel showing cycle & SSRF diagnostics
 
 ---
 
 ## 🌐 Live Demo & Cloud Deployment
 
-> **Public Demo Sandbox (Deployable via [`render.yaml`](file:///c:/NexusFlow/render.yaml))**:
+> **Public Demo Sandbox (Deployable via [`render.yaml`](render.yaml))**:
 > - **Frontend Workspace URL**: `<DEPLOYED_FRONTEND_URL>` *(set `VITE_API_URL` and `VITE_WS_URL` in host dashboard)*
 > - **Backend API & Health Check**: `<DEPLOYED_BACKEND_URL>/api/health`
 > - **Demo Credentials** (when `DEMO_MODE=true`): `demo@nexusflow.io` / `DemoUser2026!`
 > - **Built-in Simulator**: Log in to `/dashboard` and click **Simulate Sensor** in the top bar to stream 60 seconds of live Turbine-01 telemetry, glowing wires, and alerts directly in the browser without CLI scripts.
 
-See [**`docs/DEPLOYMENT.md`**](file:///c:/NexusFlow/docs/DEPLOYMENT.md) for the step-by-step free-tier deployment walkthrough (MongoDB Atlas M0 + Render Web Service + Static Site) and [**`docs/ENVIRONMENT.md`**](file:///c:/NexusFlow/docs/ENVIRONMENT.md) for the complete environment variable matrix.
+See [**`docs/DEPLOYMENT.md`**](docs/DEPLOYMENT.md) for the step-by-step free-tier deployment walkthrough (MongoDB Atlas M0 + Render Web Service + Static Site) and [**`docs/ENVIRONMENT.md`**](docs/ENVIRONMENT.md) for the complete environment variable matrix.
 
 ---
 
@@ -456,8 +499,8 @@ node scripts/seedDemo.js
 | **Password** | `DemoUser2026!` |
 | **Security Scope** | *Demo Account — Non-Production* |
 
-- 📄 **8-Minute Demo Script**: See [**`scripts/demo.md`**](file:///c:/NexusFlow/scripts/demo.md) for step-by-step presentation actions.
-- 📋 **Evaluation Checklist**: See [**`docs/mid-project-review-checklist.md`**](file:///c:/NexusFlow/docs/mid-project-review-checklist.md) for criteria mapping and defense Q&A.
+- 📄 **8-Minute Demo Script**: See [**`scripts/demo.md`**](scripts/demo.md) for step-by-step presentation actions.
+- 📋 **Evaluation Checklist**: See [**`docs/mid-project-review-checklist.md`**](docs/mid-project-review-checklist.md) for criteria mapping and defense Q&A.
 
 ---
 
@@ -532,7 +575,7 @@ node scripts/seedDemo.js
   - Axios 401 session expiration interceptor with automatic redirect and user feedback.
   - Presentation screenshots checklist (`docs/screenshots-checklist.md`).
   - Release tag marker: `week2-mid-review`.
-  - Official Weeks 1 & 2 Submission Package: [**`docs/SUBMISSION_WEEK1-2.md`**](file:///c:/NexusFlow/docs/SUBMISSION_WEEK1-2.md).
+  - Official Weeks 1 & 2 Submission Package: [**`docs/SUBMISSION_WEEK1-2.md`**](docs/SUBMISSION_WEEK1-2.md).
 
 ---
 
@@ -541,9 +584,9 @@ node scripts/seedDemo.js
 | Milestone | Deliverables | Status |
 | :--- | :--- | :---: |
 | **Week 1** | Native MongoDB Time-Series ingestion, REST APIs, React Flow canvas scaffolding, JWT auth, load test | **DONE** |
-| **Week 2** | RxJS Logic Compiler, Rule Runner engine, alert cooldowns, canvas UX, demo seeder, audit evidence, E2E smoke test | **DONE (SUBMITTED: [Package](file:///c:/NexusFlow/docs/SUBMISSION_WEEK1-2.md), TAG: `week2-mid-review`)** |
+| **Week 2** | RxJS Logic Compiler, Rule Runner engine, alert cooldowns, canvas UX, demo seeder, audit evidence, E2E smoke test | **DONE (SUBMITTED: [Package](docs/SUBMISSION_WEEK1-2.md), TAG: `week2-mid-review`)** |
 | **Week 3** | WebSocket live telemetry streaming, zero-cost watcher check, dynamic throughput monitoring | **DONE** |
-| **Week 4** | SSRF firewall protection, outbound webhook retries with backoff, delivery audit logs, live wire glow (`GlowEdge`), node activity feedback, and final evaluation package | **DONE (FINAL REPORT: [Report](file:///c:/NexusFlow/docs/FINAL_REPORT.md), TAG: `week4-final`)** |
+| **Week 4** | SSRF firewall protection, outbound webhook retries with backoff, delivery audit logs, live wire glow (`GlowEdge`), node activity feedback, and final evaluation package | **DONE (FINAL REPORT: [Report](docs/FINAL_REPORT.md), TAG: `week4-final`)** |
 
 ---
 
