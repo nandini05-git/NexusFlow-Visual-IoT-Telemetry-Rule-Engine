@@ -16,7 +16,7 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="nexus-sidebar">
+    <aside className="nexus-sidebar" tabIndex={0} aria-label="Node Library Sidebar">
       <div className="sidebar-header">
         <div className="sidebar-title-row">
           <Layers className="icon-subtle" size={18} />

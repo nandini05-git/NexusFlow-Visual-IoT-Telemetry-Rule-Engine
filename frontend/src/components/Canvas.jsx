@@ -13,6 +13,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { nodeTypes, edgeTypes } from './nodes/nodeRegistry';
 import { useGraphActivity } from '../hooks/useGraphActivity';
+import { graphActivityStore } from '../utils/graphActivityStore';
 import { validateGraph, serializeGraph, downloadGraphJson } from '../utils/serializeGraph';
 import { GRAPH_TEMPLATES } from '../utils/graphTemplates';
 import {
@@ -641,6 +642,7 @@ function CanvasInner() {
       if (graphStatus === 'active') {
         const res = await deactivateGraph(currentGraphId);
         setGraphStatus('draft');
+        graphActivityStore.clearActivity();
         showToast('success', res.message || 'Graph deactivated (draft mode).');
       } else {
         const res = await activateGraph(currentGraphId);
@@ -788,6 +790,7 @@ function CanvasInner() {
             onChange={(e) => setGraphName(e.target.value)}
             className="toolbar-name-input"
             title="Graph / Rule Name"
+            aria-label="Graph or Rule Name"
             placeholder="Untitled Rule"
           />
 
@@ -797,6 +800,7 @@ function CanvasInner() {
             onChange={handleSelectGraph}
             className="toolbar-select"
             title="Load saved user graph"
+            aria-label="Load saved rule graph"
           >
             <option value="">-- Load Saved Graph --</option>
             {savedGraphs.map((g) => (
@@ -812,6 +816,7 @@ function CanvasInner() {
             onChange={handleSelectTemplate}
             className="toolbar-select template-select"
             title="Load ready-made industrial rule template"
+            aria-label="Load rule template"
           >
             <option value="" disabled>
               Templates...
@@ -830,6 +835,7 @@ function CanvasInner() {
               disabled={history.past.length === 0}
               className="toolbar-icon-btn"
               title="Undo (Ctrl+Z)"
+              aria-label="Undo canvas action"
             >
               <Undo2 size={14} />
             </button>
@@ -838,6 +844,7 @@ function CanvasInner() {
               disabled={history.future.length === 0}
               className="toolbar-icon-btn"
               title="Redo (Ctrl+Y)"
+              aria-label="Redo canvas action"
             >
               <Redo2 size={14} />
             </button>
@@ -946,7 +953,12 @@ function CanvasInner() {
             <Code2 size={14} />
             <span>JSON</span>
           </button>
-          <button onClick={handleExportJson} className="toolbar-btn" title="Download JSON file">
+          <button
+            onClick={handleExportJson}
+            className="toolbar-btn"
+            title="Download JSON file"
+            aria-label="Download JSON file"
+          >
             <Download size={14} />
           </button>
 
@@ -955,6 +967,7 @@ function CanvasInner() {
             onClick={handleDeleteSelected}
             className="toolbar-btn btn-delete"
             title="Delete selected nodes or edges (Del)"
+            aria-label="Delete selected nodes or edges"
           >
             <Trash2 size={14} />
           </button>
@@ -964,6 +977,7 @@ function CanvasInner() {
             onClick={handleClearCanvas}
             className="toolbar-btn btn-clear"
             title="Clear all nodes on canvas"
+            aria-label="Clear canvas"
           >
             <X size={14} />
           </button>
@@ -1105,7 +1119,11 @@ function CanvasInner() {
               </>
             )}
           </div>
-          <button className="problems-toggle-btn">
+          <button
+            className="problems-toggle-btn"
+            aria-label={isProblemsOpen ? 'Collapse problems panel' : 'Expand problems panel'}
+            aria-expanded={isProblemsOpen}
+          >
             {isProblemsOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
           </button>
         </div>

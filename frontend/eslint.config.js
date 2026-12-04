@@ -23,6 +23,7 @@ export default [
         clearInterval: 'readonly',
         fetch: 'readonly',
         WebSocket: 'readonly',
+        URL: 'readonly',
       },
     },
     rules: {

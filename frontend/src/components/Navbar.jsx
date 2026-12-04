@@ -48,7 +48,12 @@ export default function Navbar() {
                 <UserIcon size={14} className="text-cyan" />
                 <span className="user-name-text">{user?.name || 'Engineer'}</span>
               </div>
-              <button onClick={handleLogout} className="btn-logout-icon" title="Logout">
+              <button
+                onClick={handleLogout}
+                className="btn-logout-icon"
+                title="Logout"
+                aria-label="Logout"
+              >
                 <LogOut size={16} />
               </button>
             </div>

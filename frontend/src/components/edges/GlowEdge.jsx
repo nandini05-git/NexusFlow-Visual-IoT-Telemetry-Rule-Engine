@@ -86,7 +86,13 @@ function GlowEdgeComponent({
   return (
     <>
       {/* Base path */}
-      <BaseEdge id={id} path={edgePath} style={customStyle} markerEnd={markerEnd} />
+      <BaseEdge
+        id={id}
+        path={edgePath}
+        className={isHot ? 'glow-edge-hot' : 'glow-edge-idle'}
+        style={customStyle}
+        markerEnd={markerEnd}
+      />
 
       {/* Flowing animated particle overlay when hot (and motion not reduced) */}
       {isHot && isAnimated && (

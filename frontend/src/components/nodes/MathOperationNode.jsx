@@ -74,7 +74,12 @@ export default function MathOperationNode({ id, data, isConnectable }) {
         {hasError && <div className="node-error-callout">{errorMessage}</div>}
         <div className="node-config-field">
           <label>Operation Type</label>
-          <select value={operation} onChange={handleOpChange} className="node-select">
+          <select
+            value={operation}
+            onChange={handleOpChange}
+            className="node-select"
+            aria-label="Operation Type"
+          >
             <option value="threshold">Threshold Filter</option>
             <option value="moving_average">Moving Average (Window)</option>
             <option value="sum">Sum Accumulator</option>
@@ -87,7 +92,12 @@ export default function MathOperationNode({ id, data, isConnectable }) {
           <div className="node-config-row">
             <div className="node-config-field flex-1">
               <label>Condition</label>
-              <select value={operator} onChange={handleOperatorChange} className="node-select">
+              <select
+                value={operator}
+                onChange={handleOperatorChange}
+                className="node-select"
+                aria-label="Comparison Condition"
+              >
                 <option value=">">&gt; (Greater)</option>
                 <option value=">=">&gt;= (At least)</option>
                 <option value="<">&lt; (Less)</option>
@@ -102,6 +112,7 @@ export default function MathOperationNode({ id, data, isConnectable }) {
                 value={thresholdValue}
                 onChange={handleValueChange}
                 className="node-input"
+                aria-label="Limit Value"
               />
             </div>
           </div>
@@ -117,6 +128,7 @@ export default function MathOperationNode({ id, data, isConnectable }) {
               value={windowSize}
               onChange={handleWindowChange}
               className="node-input"
+              aria-label="Window Size"
             />
           </div>
         )}
@@ -132,6 +144,7 @@ export default function MathOperationNode({ id, data, isConnectable }) {
               onChange={handleWindowChange}
               className="node-input"
               placeholder="e.g. 10 (or blank for cumulative)"
+              aria-label="Rolling Window"
             />
           </div>
         )}

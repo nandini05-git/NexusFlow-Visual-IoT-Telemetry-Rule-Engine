@@ -110,6 +110,14 @@ class GraphActivityStore {
     this.notifyStore();
   }
 
+  clearActivity() {
+    this.nodeActivity.clear();
+    this.rollingCounts = [];
+    this.eventsPerSecond = 0;
+    this.notifyAllNodes();
+    this.notifyStore();
+  }
+
   /**
    * Ingests nodeActivity batches from WebSocket.
    * Discards activity if graphId does not match currently active graph.

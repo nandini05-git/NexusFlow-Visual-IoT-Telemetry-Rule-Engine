@@ -387,4 +387,40 @@ describe('NexusFlow Graph Serialization & Topology Validation Proof', () => {
     expect(serializedFirst.nodes).toEqual(serializedSecond.nodes);
     expect(serializedFirst.edges).toEqual(serializedSecond.edges);
   });
+
+  // 8. Webhook SSRF client-side validation
+  it('8. Rejects webhook URLs targeting cloud metadata, localhost, or private IP ranges', () => {
+    const baseNodes = [
+      {
+        id: 'src-1',
+        type: 'dataSource',
+        position: { x: 0, y: 0 },
+        data: { label: 'Source', deviceId: 't-1', sensorType: 'temperature' },
+      },
+    ];
+
+    const blockedUrls = [
+      'http://169.254.169.254/latest/meta-data/',
+      'http://127.0.0.1:27017/admin',
+      'http://localhost:5000/api',
+      'http://10.0.0.5/internal',
+      'http://192.168.1.10/router',
+      'ftp://example.com/file',
+    ];
+
+    for (const url of blockedUrls) {
+      const nodes = [
+        ...baseNodes,
+        {
+          id: 'act-1',
+          type: 'actionTrigger',
+          position: { x: 300, y: 0 },
+          data: { label: 'Webhook', actionType: 'webhook', target: url },
+        },
+      ];
+      const res = validateGraph(nodes, [{ id: 'e1', source: 'src-1', target: 'act-1' }]);
+      expect(res.isValid).toBe(false);
+      expect(res.nodeIssues['act-1']?.length).toBeGreaterThan(0);
+    }
+  });
 });

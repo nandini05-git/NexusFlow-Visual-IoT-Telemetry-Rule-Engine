@@ -77,8 +77,38 @@ export const validateNodeConfig = (node) => {
         issues.push('Emergency phone number is required');
       }
     } else if (d.actionType === 'webhook') {
-      if (!d.target || !String(d.target).trim()) {
+      const rawUrl = d.target ? String(d.target).trim() : '';
+      if (!rawUrl) {
         issues.push('Webhook endpoint URL is required');
+      } else {
+        try {
+          const parsed = new URL(rawUrl);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            issues.push(`Webhook URL must use http:// or https:// (found ${parsed.protocol})`);
+          } else {
+            const host = parsed.hostname.toLowerCase();
+            const isBlockedHost =
+              host === 'localhost' ||
+              host === '127.0.0.1' ||
+              host === '0.0.0.0' ||
+              host === '::1' ||
+              host === '[::1]' ||
+              host.endsWith('.local') ||
+              host.endsWith('.internal') ||
+              /^127\./.test(host) ||
+              /^10\./.test(host) ||
+              /^192\.168\./.test(host) ||
+              /^169\.254\./.test(host) ||
+              /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+            if (isBlockedHost) {
+              issues.push(
+                `Webhook URL "${host}" is blocked by SSRF protection (internal, loopback, or cloud metadata hosts are forbidden).`
+              );
+            }
+          }
+        } catch {
+          issues.push('Webhook endpoint must be a valid URL (e.g. https://example.com/hook)');
+        }
       }
     }
   }
@@ -206,6 +236,7 @@ export const validateGraph = (nodes = [], edges = []) => {
   return {
     isValid: errors.length === 0,
     errors,
+    nodeIssues,
     data: serialized,
   };
 };

@@ -4,6 +4,7 @@
   "private": true,
   "description": "NexusFlow - Visual IoT Telemetry & Rule Engine (Monorepo Workspace)",
   "scripts": {
+    "e2e": "npm --prefix e2e test",
     "docker:up": "docker compose up --build -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",

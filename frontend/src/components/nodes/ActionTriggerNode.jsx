@@ -79,7 +79,12 @@ export default function ActionTriggerNode({ id, data, isConnectable }) {
         {hasError && <div className="node-error-callout">{errorMessage}</div>}
         <div className="node-config-field">
           <label>Action Dispatcher</label>
-          <select value={actionType} onChange={handleActionChange} className="node-select">
+          <select
+            value={actionType}
+            onChange={handleActionChange}
+            className="node-select"
+            aria-label="Action Dispatcher"
+          >
             <option value="sms_alert">SMS Alert Notification</option>
             <option value="webhook">REST Webhook Dispatcher</option>
           </select>
@@ -95,6 +100,7 @@ export default function ActionTriggerNode({ id, data, isConnectable }) {
                 onChange={handleTargetChange}
                 placeholder="+1 (555) 019-2834"
                 className="node-input"
+                aria-label="Emergency Phone Number"
               />
             </div>
             <div className="node-config-field">
@@ -105,6 +111,7 @@ export default function ActionTriggerNode({ id, data, isConnectable }) {
                 onChange={handleTemplateChange}
                 placeholder="ALERT: {{device}} breach"
                 className="node-input"
+                aria-label="Message Template"
               />
             </div>
           </>
@@ -113,7 +120,12 @@ export default function ActionTriggerNode({ id, data, isConnectable }) {
             <div className="node-config-row">
               <div className="node-config-field" style={{ width: '85px' }}>
                 <label>Method</label>
-                <select value={method} onChange={handleMethodChange} className="node-select">
+                <select
+                  value={method}
+                  onChange={handleMethodChange}
+                  className="node-select"
+                  aria-label="Webhook HTTP Method"
+                >
                   <option value="POST">POST</option>
                   <option value="PUT">PUT</option>
                   <option value="GET">GET</option>
@@ -127,6 +139,7 @@ export default function ActionTriggerNode({ id, data, isConnectable }) {
                   onChange={handleTargetChange}
                   placeholder="https://api..."
                   className="node-input"
+                  aria-label="Webhook URL"
                 />
               </div>
             </div>

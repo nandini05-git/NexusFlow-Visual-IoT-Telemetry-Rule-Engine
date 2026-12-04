@@ -4,6 +4,27 @@ All notable changes to the **NexusFlow** Visual IoT Telemetry & Rule Engine are 
 
 ---
 
+## [1.0.0] - 2026-12-02
+
+### Added
+- **End-to-End Browser & Accessibility Suite (`e2e/`)**:
+  - Added standalone Playwright E2E package (`e2e/`) verifying 9 complete user journeys (landing navigation, registration validation, auth login/logout/redirect, turbine template compilation & cycle detection, graph save/reload persistence, live Simulate Sensor alerts, live wire glow activation/deactivation, SSRF webhook URL validation error, and multi-user graph/alert isolation).
+  - Added `@axe-core/playwright` WCAG 2.1 Level AA automated accessibility checks covering `/`, `/login`, `/register`, and `/dashboard`.
+  - Added `e2e` job in `.github/workflows/ci.yml` running headless Chromium with HTML report/trace artifact upload on failure.
+- **Code Coverage & Threshold Enforcement**:
+  - Added `c8` coverage reporting and threshold enforcement (`npm run test:coverage`) to `backend/`.
+  - Added `@vitest/coverage-v8` coverage reporting and threshold enforcement (`npm run test:coverage`) to `frontend/`.
+  - Added `backend/tests/coverageAdditions.test.js` covering `requireAuth` edge cases, `apiKeyAuth`, RxJS rolling `sum`/`min`/`max`/`<=`/`>=` operators, webhook 5xx retries vs 4xx non-retries, and WebSocket `ping`/`pong` + JWT subscription validation.
+- **Performance & Accessibility Polish**:
+  - Added route-level code splitting with `React.lazy` and `Suspense` in `frontend/src/App.jsx`, cutting the main entry JS bundle size by 54% (`172.08 kB` -> `78.50 kB`).
+  - Added client-side webhook SSRF validation to `serializeGraph.js` and fixed missing `nodeIssues` propagation so blocked URLs (`169.254.169.254`, `localhost`, RFC 1918) immediately surface node and Problems-panel errors.
+  - Added accessible `aria-label`, `aria-expanded`, and explicit label associations across custom node inputs, toolbar controls, and drawers.
+  - Added `.glow-edge-hot` / `.glow-edge-idle` classes on `GlowEdge.jsx` and immediate `clearActivity()` cleanup when rules are deactivated.
+- **Release Documentation**:
+  - Created `docs/quality-report.md` and `docs/RELEASE_NOTES_v1.0.0.md`.
+
+---
+
 ## [Deployment Readiness] - 2026-12-01
 
 ### Added

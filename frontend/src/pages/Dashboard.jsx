@@ -358,6 +358,7 @@ export default function Dashboard() {
               disabled={isRefreshingHealth}
               className="refresh-btn"
               title="Refresh backend status"
+              aria-label="Refresh backend status"
             >
               <RefreshCw size={13} className={isRefreshingHealth ? 'spin' : ''} />
             </button>
@@ -379,7 +380,7 @@ export default function Dashboard() {
             {alerts.length > 0 && (
               <span
                 className="telemetry-count-badge"
-                style={{ background: 'rgba(249, 115, 22, 0.25)', color: '#fb923c' }}
+                style={{ background: 'rgba(194, 65, 12, 0.45)', color: '#fed7aa' }}
               >
                 {alerts.length}
               </span>
@@ -524,7 +525,11 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            <button onClick={() => setShowAlertsPanel(false)} className="drawer-close">
+            <button
+              onClick={() => setShowAlertsPanel(false)}
+              className="drawer-close"
+              aria-label="Close alerts drawer"
+            >
               <X size={18} />
             </button>
           </div>
@@ -590,7 +595,11 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            <button onClick={() => setShowGraphsPanel(false)} className="drawer-close">
+            <button
+              onClick={() => setShowGraphsPanel(false)}
+              className="drawer-close"
+              aria-label="Close saved graphs drawer"
+            >
               <X size={18} />
             </button>
           </div>
@@ -721,15 +730,20 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            <button onClick={() => setShowDataPanel(false)} className="drawer-close">
+            <button
+              onClick={() => setShowDataPanel(false)}
+              className="drawer-close"
+              aria-label="Close telemetry drawer"
+            >
               <X size={18} />
             </button>
           </div>
 
           <div className="drawer-filters-row">
             <div className="filter-group">
-              <label>Filter Device:</label>
+              <label htmlFor="filter-device-select">Filter Device:</label>
               <select
+                id="filter-device-select"
                 value={selectedDevice}
                 onChange={(e) => setSelectedDevice(e.target.value)}
                 className="filter-select"
@@ -744,8 +758,9 @@ export default function Dashboard() {
             </div>
 
             <div className="filter-group">
-              <label>Time Window:</label>
+              <label htmlFor="filter-window-select">Time Window:</label>
               <select
+                id="filter-window-select"
                 value={statsMinutes}
                 onChange={(e) => setStatsMinutes(Number(e.target.value))}
                 className="filter-select"

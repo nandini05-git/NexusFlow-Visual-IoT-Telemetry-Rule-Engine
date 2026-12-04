@@ -66,12 +66,18 @@ export default function DataSourceNode({ id, data, isConnectable }) {
             onChange={handleDeviceChange}
             className="node-input"
             placeholder="e.g. turbine-01"
+            aria-label="Target Device ID"
           />
         </div>
 
         <div className="node-config-field">
           <label>Sensor Metric</label>
-          <select value={sensorType} onChange={handleSensorChange} className="node-select">
+          <select
+            value={sensorType}
+            onChange={handleSensorChange}
+            className="node-select"
+            aria-label="Sensor Metric"
+          >
             <option value="temperature">Temperature (°C)</option>
             <option value="vibration">Vibration (mm/s)</option>
             <option value="pressure">Pressure (bar)</option>

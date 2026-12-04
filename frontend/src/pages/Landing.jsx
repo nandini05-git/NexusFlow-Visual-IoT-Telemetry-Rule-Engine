@@ -37,7 +37,7 @@ const FEATURES = [
     description:
       'Evaluate conditions, mathematical operators, and threshold triggers in memory as millions of telemetry points pour in.',
     badge: 'Event-Driven',
-    color: '#a855f7',
+    color: '#c084fc',
   },
   {
     icon: Activity,

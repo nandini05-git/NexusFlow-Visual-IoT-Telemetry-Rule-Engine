@@ -54,3 +54,14 @@ This backlog tracks architectural improvements, technical enhancements, and defe
 | **B-13: Multi-Tenant RBAC** | **L** | **Defer** | Large scope (> 6h); requires enterprise organization entities, membership permissions, and graph ACLs. |
 | **B-14: Unit Conversion Node** | **S** | **Defer** | Product feature; frozen per post-review hardening guidelines (zero new product features). |
 | **B-15: Recharts Live Dashboard** | **M** | **Defer** | New visualization feature; frozen per post-review hardening guidelines. |
+
+---
+
+## 4. Test Coverage Gaps (Post-v1.0.0)
+
+The following files/branches remain partially covered or excluded from unit coverage thresholds and are verified primarily via integration/E2E runs or deferred for expanded unit mocking:
+
+- **Backend Controllers (`auth.controller.js`, `graph.controller.js`, `ingest.controller.js`, `alert.controller.js`, `delivery.controller.js`, `simulate.controller.js`)**: Unit coverage averages ~16% because controllers rely on Mongoose models; these paths are exercised end-to-end by `testAuth.js`, `testIngest.js`, `testWeek2Compiler.js`, `e2eSmoke.js`, and the Playwright E2E suite.
+- **Database Bootstrap (`src/config/db.js`)**: Time-Series collection creation and `collMod` TTL failure branches (`code 13` `Unauthorized` privilege handling) are exercised against live Atlas/MongoDB instances rather than unit mocks.
+- **Frontend React UI Components (`Canvas.jsx`, `Dashboard.jsx`, `DeliveriesPanel.jsx`, custom React Flow nodes)**: Covered by Playwright browser tests and `@axe-core/playwright` accessibility checks rather than component-level Vitest/JSDOM unit tests (`vitest --coverage` instruments unit-tested `src/utils/` files).
+- **`graphActivityStore.js` Browser Listeners**: `prefersReducedMotion` `matchMedia` change listener and `destroy()` timer cleanup branches remain uncovered in Node-based Vitest runs.

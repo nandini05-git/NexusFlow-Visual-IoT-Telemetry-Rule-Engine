@@ -314,37 +314,76 @@ cd frontend; npm run build # Production asset bundle check
 
 ## 🛠️ NPM Scripts Reference
 
+### Root Workspace Scripts (`/`)
+| Script | Command | Purpose |
+| :--- | :--- | :--- |
+| `npm run e2e` | `npm --prefix e2e test` | Runs full headless Chromium Playwright E2E + Axe accessibility suite |
+| `npm run docker:up` | `docker compose up --build -d` | Builds and starts MongoDB, backend, and Nginx frontend containers |
+| `npm run docker:down` | `docker compose down` | Stops Docker Compose services |
+| `npm run docker:logs` | `docker compose logs -f` | Streams live container logs |
+| `npm run docker:seed` | `docker compose exec backend node scripts/seedDemo.js` | Seeds demo user & templates inside running backend container |
+| `npm run docker:smoke` | `docker compose exec backend npm run smoke` | Runs smoke test inside running backend container |
+| `npm run docker:mock` | `docker compose exec backend npm run mock` | Runs mock telemetry generator inside running backend container |
+
 ### Backend Scripts (`/backend`)
 | Script | Command | Purpose |
 | :--- | :--- | :--- |
 | `npm run dev` | `nodemon server.js` | Starts backend development server with auto-reload |
 | `npm start` | `node server.js` | Starts backend production server |
-| `npm test` | `testAuth && testIngest && testGraph && compiler.test && test:runner && test:hardening` | Runs full automated test suite |
-| `npm run test:compiler`| `node --test tests/compiler.test.js` | Unit tests for RxJS logic compiler (valid, cycles, orphans, thresholds, MA, branches) |
+| `npm run seed:demo` | `node scripts/seedDemo.js` | Idempotently provisions `demo@nexusflow.io` and 3 pre-built industrial templates |
+| `npm run reset:demo` | `node scripts/resetDemo.js` | Resets/cleans demo sandbox data |
+| `npm test` | Integration + unit test chain | Runs auth/ingest/graph integration suites + all Node built-in unit test files |
+| `npm run test:unit` | `node --test tests/*.test.js` | Runs pure backend unit tests without requiring a running HTTP server |
+| `npm run test:coverage` | `c8 --include="src/**" ... npm run test:unit` | Enforces backend unit coverage thresholds (`lines >= 65%`, `functions >= 60%`, `branches >= 60%`) |
+| `npm run test:production` | `node --test tests/production.test.js` | Verifies production env validation, CORS/WS origin checks & error masking |
+| `npm run test:compiler` | `node --test tests/compiler.test.js` | Unit tests for RxJS logic compiler (valid, cycles, orphans, thresholds, MA, branches) |
 | `npm run test:runner` | `node --test tests/ruleRunner.test.js` | Unit tests for active rule execution, alert creation, cooldown suppression & error isolation |
-| `npm run test:hardening`| `node --test tests/hardening.test.js` | Unit tests for rate limiting, malformed JSON format { error, details }, request ID & graceful stopAll |
-| `npm run test:graph` | `node scripts/testWeek2Compiler.js` | Full integration test for graph CRUD, cycle rejection, compilation, activation, alert logging & deactivation (14/14 passing) |
-| `npm run smoke` | `node scripts/e2eSmoke.js` | End-to-end automated smoke test against running server (11/11 passing) |
+| `npm run test:hardening` | `node --test tests/hardening.test.js` | Unit tests for rate limiting, malformed JSON format `{ error, details }`, request ID & graceful `stopAll` |
+| `npm run test:actions` | `node --test tests/actionDispatcher.test.js` | Unit tests for SSRF URL blocker, webhook retries & mock SMS dispatcher |
+| `npm run test:activity` | `node --test tests/activityTracker.test.js` | Unit tests for 5 Hz throttled node/edge WebSocket telemetry broadcasting |
+| `npm run test:auth` | `node scripts/testAuth.js` | Validates registration, login, JWT token, and profile routes against running server |
+| `npm run test:ingest` | `node scripts/testIngest.js` | Validates single/batch ingestion, caps, error handling & stats against running server |
+| `npm run test:graph` | `node scripts/testWeek2Compiler.js` | Full integration test for graph CRUD, cycle rejection, compilation, activation, alert logging & deactivation |
+| `npm run smoke` | `node scripts/e2eSmoke.js` | End-to-end automated smoke test against running server (11/11 checks) |
 | `npm run lint` | `eslint src/ tests/ scripts/` | Code quality linter checking for unused vars and syntax issues |
 | `npm run format` | `prettier --write ...` | Automatic code formatter across backend JavaScript files |
-| `npm run test:auth` | `node scripts/testAuth.js` | Validates registration, login, JWT token, and profile routes |
-| `npm run test:ingest` | `node scripts/testIngest.js` | Validates single/batch ingestion, caps, error handling & stats |
 | `npm run mock` | `node scripts/mockSensor.js` | Generates simulated turbine temperature telemetry every 1,000ms |
 | `npm run loadtest` | `node scripts/loadTest.js` | Stress tests ingestion velocity (supports `--duration`, `--batch-size`, `--warmup`) |
-| `npm run storage:stats`| `node scripts/storageStats.js`| Inspects MongoDB Time-Series storage size and bytes/record |
-| Demo Seeder | `node scripts/seedDemo.js` | Idempotently provisions `demo@nexusflow.io` and 3 pre-built industrial templates |
-| Verification | `node scripts/validateGraphProof.js` | Validates complex 15-node DAG against Draft-07 JSON Schema and topological compiler |
-| Benchmark Audit | `node scripts/auditIngestionWithRule.js` | Compares ingestion throughput with and without active RxJS rule evaluation |
+| `npm run storage:stats` | `node scripts/storageStats.js` | Inspects MongoDB Time-Series storage size and bytes/record |
 
 ### Frontend Scripts (`/frontend`)
 | Script | Command | Purpose |
 | :--- | :--- | :--- |
 | `npm run dev` | `vite` | Starts Vite React development server on port 3000 |
-| `npm run build` | `vite build` | Compiles production assets into `dist/` with chunk splitting |
+| `npm run build` | `vite build` | Compiles production assets into `dist/` with `React.lazy` chunk splitting |
 | `npm run preview` | `vite preview` | Previews production build locally |
 | `npm run lint` | `eslint src/` | Code quality linter for React and JSX files |
 | `npm run format` | `prettier --write ...` | Automatic code formatter for frontend React and CSS assets |
-| `npm test` | `vitest run` | Runs Vitest test suite for graph serialization, Draft-07 schema compliance & cycle detection |
+| `npm test` | `vitest run` | Runs Vitest unit test suite for graph serialization, SSRF validation & schema compliance |
+| `npm run test:coverage` | `vitest run --coverage` | Runs Vitest with V8 coverage thresholds (`lines/statements/functions/branches >= 70%`) |
+
+### End-to-End Browser Suite (`/e2e`)
+| Script | Command | Purpose |
+| :--- | :--- | :--- |
+| `npm test` | `playwright test` | Runs 9 E2E user journeys + 4 WCAG 2.1 AA `@axe-core/playwright` audits in headless Chromium |
+| `npm run test:headed` | `playwright test --headed` | Runs Playwright tests in a visible Chromium window |
+| `npm run report` | `playwright show-report` | Opens the generated Playwright HTML report |
+
+---
+
+## 🧪 Testing, Coverage & Accessibility
+
+NexusFlow validates quality across four automated layers in CI (`.github/workflows/ci.yml`):
+
+1. **Backend Unit & Coverage (`backend/`)**:
+   - `npm run test:coverage` runs `c8` over `npm run test:unit` (49 tests across 7 test suites) with minimum thresholds (`65%` lines, `60%` functions, `60%` branches).
+2. **Backend HTTP Integration & Smoke (`backend/`)**:
+   - With MongoDB and `npm start` running, `npm test` executes `testAuth.js`, `testIngest.js`, and `testWeek2Compiler.js` alongside unit suites; `npm run smoke` verifies 11 core end-to-end API & WS paths.
+3. **Frontend Unit, Coverage & Build (`frontend/`)**:
+   - `npm run test:coverage` runs Vitest with `@vitest/coverage-v8` enforcing `>= 70%` lines, statements, functions, and branches; `npm run build` verifies route-level `React.lazy` production chunking.
+4. **Browser E2E & WCAG 2.1 AA Accessibility (`e2e/`)**:
+   - `npm run e2e` from the repository root launches the backend and Vite preview/dev servers against test configuration, seeds demo data via `backend/scripts/seedDemo.js`, and executes 9 Playwright user journeys plus 4 `@axe-core/playwright` audits (`/`, `/login`, `/register`, `/dashboard`) checking zero `serious` or `critical` violations.
+   - See [docs/quality-report.md](docs/quality-report.md) for measured `v1.0.0` coverage, accessibility fixes, bundle-splitting metrics, and CI notes.
 
 ---
 
