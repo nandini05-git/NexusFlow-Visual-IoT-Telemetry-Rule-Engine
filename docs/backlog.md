@@ -64,7 +64,7 @@ The following files/branches remain partially covered or excluded from unit cove
 - **Backend Controllers (`auth.controller.js`, `graph.controller.js`, `ingest.controller.js`, `alert.controller.js`, `delivery.controller.js`, `simulate.controller.js`)**: Unit coverage averages ~16% because controllers rely on Mongoose models; these paths are exercised end-to-end by `testAuth.js`, `testIngest.js`, `testWeek2Compiler.js`, `e2eSmoke.js`, and the Playwright E2E suite.
 - **Database Bootstrap (`src/config/db.js`)**: Time-Series collection creation and `collMod` TTL failure branches (`code 13` `Unauthorized` privilege handling) are exercised against live Atlas/MongoDB instances rather than unit mocks.
 - **Frontend React UI Components (`Canvas.jsx`, `Dashboard.jsx`, `DeliveriesPanel.jsx`, custom React Flow nodes)**: Covered by Playwright browser tests and `@axe-core/playwright` accessibility checks rather than component-level Vitest/JSDOM unit tests (`vitest --coverage` instruments unit-tested `src/utils/` files).
-- **`graphActivityStore.js` Browser Listeners**: `prefersReducedMotion` `matchMedia` change listener and `destroy()` timer cleanup branches remain uncovered in Node-based Vitest runs.
+- **`graphActivityStore.js` Browser Listeners (`Resolved — 5 Dec 2026`)**: Added Vitest tests (`graphActivityStore.test.js` Tests 7–8) exercising `subscribeStore()`, `clearActivity()`, `prefersReducedMotion` `matchMedia` change events, decay/metrics intervals, and `destroy()` cleanup—raising `graphActivityStore.js` coverage from `63.71%` lines (`59.09%` funcs) to `97.34%` lines (`100%` funcs).
 
 ---
 
@@ -94,3 +94,13 @@ Minor and patch updates (plus non-breaking `npm audit fix` resolutions) were app
 ## 6. Pending Project Decision: Repository LICENSE
 
 - **Action Needed from Project Owner**: No `LICENSE` file has been added yet. Please confirm which open-source or proprietary license you would like to apply to **NexusFlow** (for example: **MIT**, **Apache-2.0**, or retaining private ownership / copyright notice) so a matching root `LICENSE` file can be created.
+
+---
+
+## 7. Next Steps If the Project Continues
+
+1. **Cluster-Ready Rule State (`B-11` — Redis Pub/Sub & Horizontal Scaling)**: Moving `telemetryBus` and `ruleRunner` subscriptions out of single-process memory enables multi-worker Express scaling and eliminates single-instance downtime during restarts.
+2. **HttpOnly Refresh Token Rotation (`B-12`)**: Replacing `localStorage` JWT persistence with rotating HttpOnly refresh cookies hardens session security against XSS while supporting longer operator sessions.
+3. **Interactive Historical Time-Series Charts (`B-15`)**: Adding zoomable Recharts/Canvas trendlines backed by `GET /api/telemetry/stats` turns the telemetry table into an operational diagnostics view.
+4. **Live Telecom SMS & Multi-Channel Dispatchers (`B-07` Extension / `B-09`)**: Replacing mock SMS transport with Twilio/Slack/PagerDuty connectors and an MQTT reverse-actuation channel unlocks real factory hardware closed-loop control.
+5. **Multi-Tenant Organization RBAC (`B-13`) & Major Framework Upgrades**: Introducing team workspaces with role-based permissions alongside planned major upgrades (`express@5`, `react@19`, `@xyflow/react@13`) prepares the platform for shared enterprise deployments.

@@ -23,6 +23,8 @@ Welcome to the documentation directory for **NexusFlow** (Visual IoT Telemetry &
 | :--- | :--- |
 | [RELEASE_NOTES_v1.0.0.md](RELEASE_NOTES_v1.0.0.md) | Feature overview, security hardening summary, quickstart, and known limitations for the `v1.0.0` production release. |
 | [quality-report.md](quality-report.md) | Verification report for `v1.0.0` covering Playwright E2E journeys, `@axe-core/playwright` WCAG 2.1 AA audits, `c8`/Vitest coverage metrics, and Vite bundle splitting. |
+| [RETROSPECTIVE.md](RETROSPECTIVE.md) | Engineering retrospective detailing weekly timeline, technical trade-offs, bug resolutions, measured results, and practiced skills. |
+| [INTERNSHIP_REPORT_NOTES.md](INTERNSHIP_REPORT_NOTES.md) | Structured outline and file/evidence cross-references for writing the final Infotact Solutions internship report. |
 | [ingestion-audit.md](ingestion-audit.md) | Ingestion velocity load tests (`loadTest.js`) and MongoDB Time-Series compression inspection (`storageStats.js`). |
 | [graph-serialization-proof.md](graph-serialization-proof.md) | Proof of DAG topological validation, coordinate preservation, and Draft-07 schema compliance across complex graphs. |
 | [graph.schema.json](graph.schema.json) | Canonical Draft-07 JSON Schema defining valid NexusFlow RuleGraph payloads, node configs, and edge links. |
