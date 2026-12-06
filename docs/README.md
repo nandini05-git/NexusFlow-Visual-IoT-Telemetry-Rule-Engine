@@ -23,6 +23,8 @@ Welcome to the documentation directory for **NexusFlow** (Visual IoT Telemetry &
 | :--- | :--- |
 | [RELEASE_NOTES_v1.0.0.md](RELEASE_NOTES_v1.0.0.md) | Feature overview, security hardening summary, quickstart, and known limitations for the `v1.0.0` production release. |
 | [quality-report.md](quality-report.md) | Verification report for `v1.0.0` covering Playwright E2E journeys, `@axe-core/playwright` WCAG 2.1 AA audits, `c8`/Vitest coverage metrics, and Vite bundle splitting. |
+| [THREAT_MODEL.md](THREAT_MODEL.md) | Asset inventory, trust boundaries, code-backed mitigations, and residual security gaps across REST, WebSockets, and webhook egress. |
+| [SECURITY.md](../SECURITY.md) | Root security policy detailing supported release (`v1.0.0`), disclosure process, verified controls, and open security backlog items. |
 | [RETROSPECTIVE.md](RETROSPECTIVE.md) | Engineering retrospective detailing weekly timeline, technical trade-offs, bug resolutions, measured results, and practiced skills. |
 | [INTERNSHIP_REPORT_NOTES.md](INTERNSHIP_REPORT_NOTES.md) | Structured outline and file/evidence cross-references for writing the final Infotact Solutions internship report. |
 | [ingestion-audit.md](ingestion-audit.md) | Ingestion velocity load tests (`loadTest.js`) and MongoDB Time-Series compression inspection (`storageStats.js`). |

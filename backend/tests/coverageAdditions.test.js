@@ -10,6 +10,7 @@ import { optionalApiKeyCheck } from '../src/middleware/apiKeyAuth.js';
 import { getJwtSecret } from '../src/config/env.js';
 import { compileGraph } from '../src/compiler/compileGraph.js';
 import { dispatchWebhookWithRetries, dispatchAction } from '../src/services/actionDispatcher.js';
+import app from '../src/app.js';
 import { server as wsHttpServer } from '../server.js';
 
 const createMockRes = () => {
@@ -255,6 +256,35 @@ describe('NexusFlow Targeted Unit Tests (Auth Middleware, Compiler Operators, Di
         await new Promise((resolve) => mockSrv.close(resolve));
       }
     });
+
+    it('blocks HTTP 3xx redirects during webhook dispatch (redirect: error)', async () => {
+      let secretTargetHits = 0;
+      const srv = http.createServer((req, res) => {
+        if (req.url === '/redirect') {
+          res.statusCode = 302;
+          res.setHeader('Location', '/internal-metadata');
+          res.end();
+          return;
+        }
+        secretTargetHits++;
+        res.statusCode = 200;
+        res.end('sensitive');
+      });
+
+      const port = await new Promise((resolve) => srv.listen(0, () => resolve(srv.address().port)));
+      try {
+        const res = await dispatchWebhookWithRetries(
+          `http://127.0.0.1:${port}/redirect`,
+          { event: 'test' },
+          1,
+          2000
+        );
+        assert.equal(res.success, false);
+        assert.equal(secretTargetHits, 0, 'Must never follow 302 redirect target');
+      } finally {
+        await new Promise((resolve) => srv.close(resolve));
+      }
+    });
   });
 
   describe('4. WebSocket Ping/Pong & Subscription Validation', () => {
@@ -297,6 +327,39 @@ describe('NexusFlow Targeted Unit Tests (Auth Middleware, Compiler Operators, Di
         assert.ok(messages.some((m) => m.type === 'GRAPH_SUBSCRIBED' && m.graphId === 'g-valid'));
       } finally {
         await new Promise((resolve) => wsHttpServer.close(resolve));
+      }
+    });
+  });
+
+  describe('5. Express Security Headers, Auth Rate Limit & Payload Limit', () => {
+    it('enforces Helmet headers, authLimiter headers, and 10MB body size limit on app', async () => {
+      const srv = http.createServer(app);
+      const port = await new Promise((resolve) => srv.listen(0, () => resolve(srv.address().port)));
+
+      try {
+        // Check Helmet + authLimiter headers on mounted /api/auth/login
+        const loginRes = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'bad', password: '' }),
+        });
+        assert.equal(loginRes.status, 400);
+        assert.equal(loginRes.headers.get('x-content-type-options'), 'nosniff');
+        assert.ok(loginRes.headers.get('x-frame-options'));
+        assert.ok(loginRes.headers.get('ratelimit-limit'));
+
+        // Check 10MB JSON payload size rejection (HTTP 413)
+        const oversizedBody = `{"blob":"${'x'.repeat(10.5 * 1024 * 1024)}"}`;
+        const largeRes = await fetch(`http://127.0.0.1:${port}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: oversizedBody,
+        });
+        assert.equal(largeRes.status, 413);
+        const largeJson = await largeRes.json();
+        assert.equal(largeJson.error, 'Payload Too Large');
+      } finally {
+        await new Promise((resolve) => srv.close(resolve));
       }
     });
   });

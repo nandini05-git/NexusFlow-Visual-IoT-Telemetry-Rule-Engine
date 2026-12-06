@@ -175,6 +175,7 @@ export const dispatchWebhookWithRetries = async (
     try {
       const response = await fetch(target, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
           'User-Agent': 'NexusFlow-IoT-RuleEngine/1.0',

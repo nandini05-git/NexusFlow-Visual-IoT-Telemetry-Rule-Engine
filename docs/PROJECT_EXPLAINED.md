@@ -651,3 +651,31 @@ If any restriction is triggered, the request is blocked immediately without open
 
 ### Q25: How does NexusFlow ensure accessibility for users with vestibular or motion sensitivities?
 **Answer:** `graphActivityStore.js` listens to the native browser media query `(prefers-reduced-motion: reduce)`. When enabled by the user or operating system, `GlowEdge` and node CSS rules completely disable all infinite keyframe dash animations and glowing pulses. Instead, active wires and firing nodes are highlighted with high-contrast, static borders and solid color badges, guaranteeing full WCAG 2.1 accessibility compliance.
+
+---
+
+## 12. Security Review Q&A (Questions 26 - 33)
+
+### Q26: How are user passwords stored, and can password hashes ever leak in API responses?
+**Answer:** Passwords are hashed before persistence in `backend/src/models/User.js` using `bcryptjs` with `bcrypt.genSalt(10)` inside the Mongoose pre-save hook. The `password` field has `select: false` so standard queries omit it, `User.methods.toJSON` explicitly deletes `password`, `login` only selects `+password` internally to run `bcrypt.compare()`, and registration/login/profile responses explicitly whitelist `{ id, name, email, role, createdAt }`. This is verified in `backend/scripts/testAuth.js`.
+
+### Q27: How does NexusFlow protect JWT secrets and enforce token expiration?
+**Answer:** In `backend/src/config/env.js`, `validateEnv()` runs at server startup (`server.js`) and refuses to boot in `NODE_ENV=production` if `JWT_SECRET` is missing, shorter than `32` characters, or still matches template placeholders. Tokens are signed with an explicit expiry (`JWT_EXPIRES_IN`, defaulting to `'7d'`), and `requireAuth` (`backend/src/middleware/auth.js`) calls `jwt.verify()` to reject expired tokens (`TokenExpiredError`) with HTTP `401`. *(In non-production dev/test mode only, `env.js` uses a deterministic `DEV_JWT_FALLBACK` when `JWT_SECRET` is omitted.)*
+
+### Q28: How is cross-user data isolation enforced across REST endpoints and WebSockets?
+**Answer:** Graph CRUD/lifecycle (`graph.controller.js`), alert history (`alert.controller.js`), delivery logs (`delivery.controller.js`), and server-side sensor simulations (`simulate.controller.js`) filter queries by `{ owner: req.user._id }` (verified by Playwright Journey 9 for graphs and alerts). For WebSocket rule activity, `activityTracker.hasWatchers(graphId, ownerId)` only emits `nodeActivity` and `ruleFired` to sockets whose JWT-verified `ws.ownerId` owns that graph. **Honest caveat**: `broadcastTelemetry()` (`server.js`) currently broadcasts raw `TELEMETRY_INGEST` events to open WS sockets without ownership filtering because `Telemetry` records are device-scoped (`deviceId`) rather than user-owned—tracked as `SEC-01` in `docs/backlog.md`.
+
+### Q29: What does SSRF protection currently block, and what residual gaps exist?
+**Answer:** `actionDispatcher.isSafeUrl()` (mirrored on the client in `serializeGraph.js`) validates `http:`/`https:` schemes only, blocks `localhost`, `.local`/`.internal`, loopback (`127.0.0.0/8`, `::1`), RFC 1918 private subnets (`10/8`, `172.16/12`, `192.168/16`), cloud metadata (`169.254.0.0/16`), and IPv6 private prefixes before sockets open, and `fetch()` sets `redirect: 'error'` so HTTP 3xx redirects are never followed. **Honest caveat**: `isSafeUrl()` inspects URL hostname/IP strings statically and does not re-verify resolved DNS IPs (`dns.lookup`) prior to connecting, so DNS rebinding or internal A-record domains remain an acknowledged gap (`SEC-02`).
+
+### Q30: Why does NexusFlow have both client-side and server-side SSRF validation?
+**Answer:** Client-side validation inside `serializeGraph.js` gives immediate red node error callouts and Problems-panel feedback on the canvas before a rule is saved or triggered, while server-side validation in `actionDispatcher.js` is the authoritative security boundary that stops forged HTTP requests (`POST /api/actions/test` or `POST /api/graphs`) from ever opening sockets against internal endpoints.
+
+### Q31: How does NexusFlow prevent alert/webhook secrets or credentials from leaking?
+**Answer:** `RuleGraph` action nodes currently configure only `{ actionType, target, messageTemplate, cooldownSeconds }`—NexusFlow does not store separate webhook signing secret fields. However, if a user embeds a secret query token or basic-auth password inside a webhook URL (`target`), `DeliveryLog`, console action logs, and `/api/graphs` / `/api/deliveries` responses currently store and return the URL unmasked. Masking URL query parameters and userinfo in logs/responses is tracked in `docs/backlog.md` (`SEC-03`).
+
+### Q32: How are brute-force, payload flooding, CORS, and error leaks mitigated in production?
+**Answer:** `app.js` applies `helmet()` HTTP security headers, `authLimiter` (`30` requests / `15` min on `/api/auth`), `apiLimiter` (`1,000` requests / `15` min), `express.json({ limit: '10mb' })` with HTTP `413` handling, strict `CLIENT_ORIGIN` checks (no `*` allowed when `NODE_ENV=production`), `trust proxy` behind PaaS reverse proxies, and `errorHandler.js` suppression of `stack` traces and internal `500` details in production (`tests/production.test.js` and `tests/coverageAdditions.test.js`). Additionally, `/api/ingest` and `/api/ingest/batch` support optional `x-api-key` (`INGEST_API_KEY`) and `INGEST_RATE_LIMIT` gating.
+
+### Q33: What extra controls must remain enabled when hosting a Public Demo Mode sandbox?
+**Answer:** Setting `DEMO_MODE=true` caps graphs at `5` per user, caps webhook nodes at `2` per graph, limits simulations to one bounded `60`-second run per user, and blocks outbound webhooks unless explicitly permitted by `WEBHOOK_ALLOWED_HOSTS`. Operators must ensure `ALLOW_PRIVATE_WEBHOOKS=false`, set `NODE_ENV=production` with strong `JWT_SECRET` and strict `CLIENT_ORIGIN`, configure `INGEST_RATE_LIMIT` and `TELEMETRY_RETENTION_DAYS`, and set `REGISTRATION_ENABLED=false` if public signups should be disabled.
