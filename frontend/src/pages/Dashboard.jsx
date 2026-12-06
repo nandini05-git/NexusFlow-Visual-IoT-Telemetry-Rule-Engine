@@ -1,8 +1,17 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import Canvas from '../components/Canvas';
 import Sidebar from '../components/Sidebar';
 import DeliveriesPanel from '../components/DeliveriesPanel';
+import LiveStatCards from '../components/live/LiveStatCards';
+import { graphActivityStore } from '../utils/graphActivityStore';
+import {
+  MAX_WINDOW_POINTS,
+  appendTelemetryPoint,
+  appendTelemetryBatch,
+  computeWindowStats,
+  recordAlertMarker,
+} from '../utils/telemetryWindow';
 import { checkHealth, getTelemetry, getTelemetryStats } from '../api/client';
 import {
   fetchAlerts,
@@ -21,10 +30,6 @@ import {
   LogOut,
   User as UserIcon,
   Radio,
-  BarChart3,
-  TrendingUp,
-  ArrowDownRight,
-  ArrowUpRight,
   AlertCircle,
   X,
   Clock,
@@ -41,6 +46,8 @@ import {
   Square,
   Info,
 } from 'lucide-react';
+
+const LiveLineChart = lazy(() => import('../components/live/LiveLineChart'));
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
@@ -66,7 +73,7 @@ export default function Dashboard() {
   const [simLoading, setSimLoading] = useState(false);
   const [simNotice, setSimNotice] = useState(null);
 
-  // Telemetry Feed & Stats
+  // Telemetry Feed, Live WS Rolling Window & Fallback Stats
   const [recentTelemetry, setRecentTelemetry] = useState([]);
   const [telemetryStats, setTelemetryStats] = useState(null);
   const [telemetryLoading, setTelemetryLoading] = useState(true);
@@ -75,6 +82,25 @@ export default function Dashboard() {
   const [statsMinutes, setStatsMinutes] = useState(60);
   const [showDataPanel, setShowDataPanel] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
+
+  // Live WS Stream State (B-15)
+  const [wsStatus, setWsStatus] = useState(() => graphActivityStore.getStoreState().wsStatus);
+  const [wsError, setWsError] = useState(() => graphActivityStore.getStoreState().wsError);
+  const [liveDevice, setLiveDevice] = useState('turbine-01');
+  const [liveSensor, setLiveSensor] = useState('temperature');
+  const [livePaused, setLivePaused] = useState(false);
+  const [livePoints, setLivePoints] = useState([]);
+  const [liveAlertMarkers, setLiveAlertMarkers] = useState([]);
+  const pendingWsRef = useRef([]);
+  const rafIdRef = useRef(null);
+  const livePausedRef = useRef(livePaused);
+
+  useEffect(() => {
+    livePausedRef.current = livePaused;
+  }, [livePaused]);
+
+  const isSocketOnline = wsStatus === 'connected';
+  const liveWindowStats = computeWindowStats(livePoints);
 
   // Alerts Panel State (Week 2 Day 2)
   const [showAlertsPanel, setShowAlertsPanel] = useState(false);
@@ -214,17 +240,107 @@ export default function Dashboard() {
     }
   }, []);
 
-  // Initial loads and polling timers
+  // Subscribe to WebSocket status, live telemetry window (rAF throttled) & real-time alerts
+  useEffect(() => {
+    const unsubStore = graphActivityStore.subscribeStore((state) => {
+      setWsStatus(state.wsStatus);
+      setWsError(state.wsError);
+    });
+
+    const flushPending = () => {
+      rafIdRef.current = null;
+      if (livePausedRef.current || pendingWsRef.current.length === 0) {
+        pendingWsRef.current = [];
+        return;
+      }
+      const events = pendingWsRef.current.splice(0);
+      setLivePoints((prev) => {
+        let next = prev;
+        for (const evt of events) {
+          if (evt.kind === 'single') {
+            next = appendTelemetryPoint(next, evt.reading, {
+              deviceId: liveDevice,
+              sensorType: liveSensor,
+              maxPoints: MAX_WINDOW_POINTS,
+            });
+          } else if (evt.kind === 'batch') {
+            next = appendTelemetryBatch(next, evt.readings, {
+              deviceId: liveDevice,
+              sensorType: liveSensor,
+              maxPoints: MAX_WINDOW_POINTS,
+            });
+          }
+        }
+        return next;
+      });
+    };
+
+    const unsubTelemetry = graphActivityStore.subscribeTelemetry((evt) => {
+      if (livePausedRef.current) return;
+      pendingWsRef.current.push(evt);
+      if (rafIdRef.current === null) {
+        rafIdRef.current = requestAnimationFrame(flushPending);
+      }
+    });
+
+    const unsubAlerts = graphActivityStore.subscribeAlertEvents((alert) => {
+      if (alert) {
+        setAlerts((prev) => {
+          if (alert._id && prev.some((a) => a._id === alert._id)) return prev;
+          return [alert, ...prev].slice(0, 50);
+        });
+        if (!livePausedRef.current) {
+          setLiveAlertMarkers((prev) =>
+            recordAlertMarker(prev, alert, { deviceId: liveDevice, sensorType: liveSensor })
+          );
+        }
+      }
+    });
+
+    return () => {
+      unsubStore();
+      unsubTelemetry();
+      unsubAlerts();
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+    };
+  }, [liveDevice, liveSensor]);
+
+  const handleLiveDeviceChange = (newDevice) => {
+    pendingWsRef.current = [];
+    setLivePoints([]);
+    setLiveAlertMarkers([]);
+    setLiveDevice(newDevice);
+    graphActivityStore.setTelemetryFilter({ deviceId: newDevice, sensorType: liveSensor });
+  };
+
+  const handleLiveSensorChange = (newSensor) => {
+    pendingWsRef.current = [];
+    setLivePoints([]);
+    setLiveAlertMarkers([]);
+    setLiveSensor(newSensor);
+    graphActivityStore.setTelemetryFilter({ deviceId: liveDevice, sensorType: newSensor });
+  };
+
+  // Initial loads and offline fallback timers
   useEffect(() => {
     fetchHealth();
-    fetchTelemetryData();
     loadAlerts();
     loadUserGraphs();
     refreshSimStatus();
-
-    // Auto-refresh telemetry & alerts every 5 seconds
-    const interval = setInterval(() => {
+    if (!isSocketOnline) {
       fetchTelemetryData();
+    } else {
+      setTelemetryLoading(false);
+    }
+
+    // Telemetry HTTP polling acts ONLY as fallback when WebSocket is offline
+    const interval = setInterval(() => {
+      if (!isSocketOnline) {
+        fetchTelemetryData();
+      }
       loadAlerts();
     }, 5000);
 
@@ -237,7 +353,14 @@ export default function Dashboard() {
       clearInterval(interval);
       clearInterval(healthInterval);
     };
-  }, [fetchHealth, fetchTelemetryData, loadAlerts, loadUserGraphs, refreshSimStatus]);
+  }, [
+    isSocketOnline,
+    fetchHealth,
+    fetchTelemetryData,
+    loadAlerts,
+    loadUserGraphs,
+    refreshSimStatus,
+  ]);
 
   // Countdown tick while built-in simulation is active
   useEffect(() => {
@@ -437,8 +560,10 @@ export default function Dashboard() {
           >
             <Activity size={15} className="pulse-icon text-cyan" />
             <span>Telemetry</span>
-            {telemetryStats?.count > 0 && (
-              <span className="telemetry-count-badge">{telemetryStats.count}</span>
+            {(isSocketOnline ? livePoints.length : telemetryStats?.count) > 0 && (
+              <span className="telemetry-count-badge">
+                {isSocketOnline ? livePoints.length : telemetryStats.count}
+              </span>
             )}
           </button>
 
@@ -723,10 +848,15 @@ export default function Dashboard() {
             <div className="drawer-title">
               <Activity size={18} className="text-cyan" />
               <div>
-                <h3>Recent Telemetry & Aggregation Stats</h3>
+                <h3>
+                  {isSocketOnline
+                    ? 'Live Telemetry Stream & Rolling Stats'
+                    : 'Recent Telemetry (Offline Polling Fallback)'}
+                </h3>
                 <span className="drawer-subtitle">
-                  Auto-refreshing every 5 seconds • Protected API
-                  {lastUpdated && ` (Updated ${lastUpdated.toLocaleTimeString()})`}
+                  {isSocketOnline
+                    ? 'Authenticated WebSocket feed • 100-point rolling window'
+                    : `WebSocket offline — HTTP polling fallback every 5s${lastUpdated ? ` (Updated ${lastUpdated.toLocaleTimeString()})` : ''}`}
                 </span>
               </div>
             </div>
@@ -739,152 +869,149 @@ export default function Dashboard() {
             </button>
           </div>
 
-          <div className="drawer-filters-row">
-            <div className="filter-group">
-              <label htmlFor="filter-device-select">Filter Device:</label>
-              <select
-                id="filter-device-select"
-                value={selectedDevice}
-                onChange={(e) => setSelectedDevice(e.target.value)}
-                className="filter-select"
-              >
-                <option value="">All Ingested Devices</option>
-                <option value="turbine-01">turbine-01</option>
-                <option value="turbine-02">turbine-02</option>
-                <option value="compressor-03">compressor-03</option>
-                <option value="generator-04">generator-04</option>
-                <option value="pump-05">pump-05</option>
-              </select>
-            </div>
-
-            <div className="filter-group">
-              <label htmlFor="filter-window-select">Time Window:</label>
-              <select
-                id="filter-window-select"
-                value={statsMinutes}
-                onChange={(e) => setStatsMinutes(Number(e.target.value))}
-                className="filter-select"
-              >
-                <option value="15">Last 15 minutes</option>
-                <option value="60">Last 1 hour</option>
-                <option value="360">Last 6 hours</option>
-                <option value="1440">Last 24 hours</option>
-              </select>
-            </div>
-
-            <button
-              onClick={fetchTelemetryData}
-              className="btn-refresh-telemetry"
-              title="Manual refresh"
-            >
-              <RefreshCw size={13} className={telemetryLoading ? 'spin' : ''} />
-              <span>Refresh</span>
-            </button>
-          </div>
-
           <div className="drawer-content">
-            {/* Telemetry Stats Cards */}
-            <div className="stats-cards-grid">
-              <div className="stat-metric-card">
-                <div className="stat-card-title">
-                  <BarChart3 size={14} className="text-cyan" />
-                  <span>Total Ingested</span>
-                </div>
-                <div className="stat-card-value text-cyan">
-                  {telemetryStats ? telemetryStats.count.toLocaleString() : '—'}
-                </div>
-                <span className="stat-card-desc">records in window</span>
-              </div>
-
-              <div className="stat-metric-card">
-                <div className="stat-card-title">
-                  <ArrowDownRight size={14} className="text-green" />
-                  <span>Min Value</span>
-                </div>
-                <div className="stat-card-value text-green">
-                  {telemetryStats?.min !== null ? telemetryStats?.min : '—'}
-                </div>
-                <span className="stat-card-desc">lowest reading</span>
-              </div>
-
-              <div className="stat-metric-card">
-                <div className="stat-card-title">
-                  <ArrowUpRight size={14} className="text-orange" />
-                  <span>Max Value</span>
-                </div>
-                <div className="stat-card-value text-orange">
-                  {telemetryStats?.max !== null ? telemetryStats?.max : '—'}
-                </div>
-                <span className="stat-card-desc">highest peak</span>
-              </div>
-
-              <div className="stat-metric-card">
-                <div className="stat-card-title">
-                  <TrendingUp size={14} className="text-purple" />
-                  <span>Average</span>
-                </div>
-                <div className="stat-card-value text-purple">
-                  {telemetryStats?.avg !== null ? telemetryStats?.avg : '—'}
-                </div>
-                <span className="stat-card-desc">mean metric value</span>
-              </div>
-            </div>
-
-            {/* Error Message */}
-            {telemetryError && (
-              <div className="telemetry-error-box">
-                <AlertCircle size={16} />
-                <span>{telemetryError}</span>
-              </div>
-            )}
-
-            {/* Telemetry Table */}
-            {telemetryLoading && recentTelemetry.length === 0 ? (
-              <div className="empty-telemetry">
-                <RefreshCw size={24} className="spin text-cyan" />
-                <p>Loading live telemetry from MongoDB Time-Series collection...</p>
-              </div>
-            ) : recentTelemetry.length === 0 ? (
-              <div className="empty-telemetry">
-                <Database size={28} className="text-muted" />
-                <p>No telemetry records found for this filter.</p>
-                <p className="subtext">
-                  Run <code>npm run mock</code> in <code>/backend</code> or execute{' '}
-                  <code>npm run loadtest</code> to stream records into MongoDB!
-                </p>
-              </div>
+            {isSocketOnline ? (
+              <>
+                <LiveStatCards stats={liveWindowStats} modeLabel="in WS window" />
+                <Suspense
+                  fallback={
+                    <div className="empty-telemetry" style={{ minHeight: '220px' }}>
+                      <RefreshCw size={24} className="spin text-cyan" />
+                      <p>Loading live chart component...</p>
+                    </div>
+                  }
+                >
+                  <LiveLineChart
+                    points={livePoints}
+                    alertMarkers={liveAlertMarkers}
+                    deviceId={liveDevice}
+                    sensorType={liveSensor}
+                    onDeviceChange={handleLiveDeviceChange}
+                    onSensorChange={handleLiveSensorChange}
+                    paused={livePaused}
+                    onTogglePause={() => setLivePaused((p) => !p)}
+                    wsStatus={wsStatus}
+                    wsError={wsError}
+                  />
+                </Suspense>
+              </>
             ) : (
-              <div className="telemetry-table-wrapper">
-                <table className="telemetry-table">
-                  <thead>
-                    <tr>
-                      <th>Time</th>
-                      <th>Device ID</th>
-                      <th>Sensor</th>
-                      <th>Recorded Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentTelemetry.map((row) => (
-                      <tr key={row._id || Math.random()}>
-                        <td className="timestamp-cell">
-                          <Clock size={12} className="inline-icon" />
-                          <span>{new Date(row.timestamp).toLocaleTimeString()}</span>
-                        </td>
-                        <td>
-                          <code className="device-tag">{row.metadata?.deviceId || '-'}</code>
-                        </td>
-                        <td>
-                          <span className="sensor-tag">{row.metadata?.sensorType || '-'}</span>
-                        </td>
-                        <td className="font-semibold text-cyan">
-                          {row.value} <span className="unit-text">{row.metadata?.unit || ''}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div className="drawer-filters-row" style={{ marginBottom: '12px', padding: 0, borderBottom: 'none' }}>
+                  <div className="filter-group">
+                    <label htmlFor="filter-device-select">Filter Device:</label>
+                    <select
+                      id="filter-device-select"
+                      value={selectedDevice}
+                      onChange={(e) => setSelectedDevice(e.target.value)}
+                      className="filter-select"
+                    >
+                      <option value="">All Ingested Devices</option>
+                      <option value="turbine-01">turbine-01</option>
+                      <option value="turbine-02">turbine-02</option>
+                      <option value="compressor-03">compressor-03</option>
+                      <option value="generator-04">generator-04</option>
+                      <option value="pump-05">pump-05</option>
+                    </select>
+                  </div>
+
+                  <div className="filter-group">
+                    <label htmlFor="filter-window-select">Time Window:</label>
+                    <select
+                      id="filter-window-select"
+                      value={statsMinutes}
+                      onChange={(e) => setStatsMinutes(Number(e.target.value))}
+                      className="filter-select"
+                    >
+                      <option value="15">Last 15 minutes</option>
+                      <option value="60">Last 1 hour</option>
+                      <option value="360">Last 6 hours</option>
+                      <option value="1440">Last 24 hours</option>
+                    </select>
+                  </div>
+
+                  <button
+                    onClick={fetchTelemetryData}
+                    className="btn-refresh-telemetry"
+                    title="Manual refresh"
+                  >
+                    <RefreshCw size={13} className={telemetryLoading ? 'spin' : ''} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+
+                <LiveStatCards
+                  stats={
+                    telemetryStats
+                      ? {
+                          count: telemetryStats.count,
+                          latest: recentTelemetry[0]?.value ?? null,
+                          min: telemetryStats.min,
+                          max: telemetryStats.max,
+                          avg: telemetryStats.avg,
+                          unit: recentTelemetry[0]?.metadata?.unit || '',
+                        }
+                      : null
+                  }
+                  modeLabel="from HTTP poll"
+                />
+
+                {telemetryError && (
+                  <div className="telemetry-error-box">
+                    <AlertCircle size={16} />
+                    <span>{telemetryError}</span>
+                  </div>
+                )}
+
+                {telemetryLoading && recentTelemetry.length === 0 ? (
+                  <div className="empty-telemetry">
+                    <RefreshCw size={24} className="spin text-cyan" />
+                    <p>Loading fallback telemetry from MongoDB Time-Series collection...</p>
+                  </div>
+                ) : recentTelemetry.length === 0 ? (
+                  <div className="empty-telemetry">
+                    <Database size={28} className="text-muted" />
+                    <p>No telemetry records found for this filter.</p>
+                    <p className="subtext">
+                      Run <code>npm run mock</code> in <code>/backend</code> or click{' '}
+                      <strong>Simulate Sensor</strong> to stream telemetry.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="telemetry-table-wrapper">
+                    <table className="telemetry-table">
+                      <thead>
+                        <tr>
+                          <th>Time</th>
+                          <th>Device ID</th>
+                          <th>Sensor</th>
+                          <th>Recorded Value</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {recentTelemetry.map((row) => (
+                          <tr key={row._id || Math.random()}>
+                            <td className="timestamp-cell">
+                              <Clock size={12} className="inline-icon" />
+                              <span>{new Date(row.timestamp).toLocaleTimeString()}</span>
+                            </td>
+                            <td>
+                              <code className="device-tag">{row.metadata?.deviceId || '-'}</code>
+                            </td>
+                            <td>
+                              <span className="sensor-tag">{row.metadata?.sensorType || '-'}</span>
+                            </td>
+                            <td className="font-semibold text-cyan">
+                              {row.value}{' '}
+                              <span className="unit-text">{row.metadata?.unit || ''}</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

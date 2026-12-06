@@ -48,19 +48,37 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
     if (typeof window === 'undefined') return;
 
     const wsUrl = resolveWebSocketUrl();
+    graphActivityStore.setWsStatus('connecting', null);
 
     try {
       const socket = new WebSocket(wsUrl);
       socketRef.current = socket;
 
       socket.onopen = () => {
-        // Authenticate and subscribe to the currently loaded graph
-        if (currentGraphId) {
+        graphActivityStore.setWsStatus('connected', null);
+        const jwtToken = token || localStorage.getItem('nexusflow_token');
+        const filter = graphActivityStore.getStoreState().telemetryFilter || {};
+
+        if (jwtToken) {
+          socket.send(JSON.stringify({ type: 'auth', token: jwtToken }));
+          socket.send(JSON.stringify({ type: 'subscribeAlerts', token: jwtToken }));
+          socket.send(
+            JSON.stringify({
+              type: 'subscribeTelemetry',
+              deviceId: filter.deviceId || null,
+              sensorType: filter.sensorType || null,
+              token: jwtToken,
+            })
+          );
+        }
+
+        // Subscribe to the currently loaded graph if open
+        if (currentGraphId && jwtToken) {
           socket.send(
             JSON.stringify({
               type: 'subscribeGraph',
               graphId: currentGraphId,
-              token: token || localStorage.getItem('nexusflow_token'),
+              token: jwtToken,
             })
           );
         }
@@ -83,6 +101,14 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
             graphActivityStore.processNodeActivity(data.graphId, data.nodes);
           } else if (data.type === 'ruleFired') {
             graphActivityStore.processRuleFired(data.graphId, data.nodeId, data.at);
+          } else if (data.type === 'TELEMETRY_INGEST' && data.data) {
+            graphActivityStore.emitIncomingTelemetry({ kind: 'single', reading: data.data });
+          } else if (data.type === 'TELEMETRY_BATCH_INGEST' && Array.isArray(data.readings)) {
+            graphActivityStore.emitIncomingTelemetry({ kind: 'batch', readings: data.readings });
+          } else if (data.type === 'alertTriggered' && data.alert) {
+            graphActivityStore.emitIncomingAlert(data.alert);
+          } else if (data.type === 'ERROR') {
+            graphActivityStore.setWsStatus(graphActivityStore.wsStatus, data.message || 'WebSocket error');
           }
         } catch {
           // Non-JSON message ignored
@@ -91,15 +117,18 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
 
       socket.onclose = () => {
         socketRef.current = null;
+        graphActivityStore.setWsStatus('offline', null);
         if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
         // Auto-reconnect with 2s backoff
         reconnectTimerRef.current = setTimeout(connectSocket, 2000);
       };
 
       socket.onerror = () => {
+        graphActivityStore.setWsStatus('error', 'WebSocket connection disrupted');
         socket.close();
       };
     } catch (err) {
+      graphActivityStore.setWsStatus('error', err.message || 'Failed to open WebSocket');
       console.warn('[useGraphActivity WS Connection Error]:', err.message);
     }
   }, [currentGraphId, token]);
@@ -115,6 +144,21 @@ export function useGraphActivity(currentGraphId, _isGraphActive = false) {
       }
     };
   }, [connectSocket]);
+
+  // Update telemetry subscription over existing socket when device/sensor selector changes
+  useEffect(() => {
+    return graphActivityStore.onTelemetryFilterChange((filter) => {
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        socketRef.current.send(
+          JSON.stringify({
+            type: 'subscribeTelemetry',
+            deviceId: filter.deviceId || null,
+            sensorType: filter.sensorType || null,
+          })
+        );
+      }
+    });
+  }, []);
 
   // Update subscription when graph ID changes on an existing socket
   useEffect(() => {

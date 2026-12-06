@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import DeliveryLog from '../models/DeliveryLog.js';
 import { getDemoLimits } from '../config/env.js';
+import activityTracker from './activityTracker.js';
 
 /**
  * Action Dispatcher Service
@@ -326,6 +327,9 @@ export const dispatchAction = async ({
             executionTimeMs,
             completedAt: new Date(),
           });
+          if (ownerId) {
+            activityTracker.recordDelivery(graphId, ownerId, logDoc);
+          }
         } catch (dbErr) {
           console.warn('[DeliveryLog Save Notice]:', dbErr.message);
         }
@@ -380,6 +384,9 @@ export const dispatchAction = async ({
         executionTimeMs,
         completedAt: new Date(),
       });
+      if (ownerId) {
+        activityTracker.recordDelivery(graphId, ownerId, savedLog);
+      }
     } catch (err) {
       console.warn('[DeliveryLog Save Warning]:', err.message);
     }

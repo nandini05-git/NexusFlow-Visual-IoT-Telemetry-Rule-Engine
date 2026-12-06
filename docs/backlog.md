@@ -37,7 +37,7 @@ This backlog tracks architectural improvements, technical enhancements, and defe
 | **B-12** | **Refresh Token Rotation & Remember Me**<br>Sliding refresh token cookie flow complementing access JWTs for seamless multi-day industrial sessions. | Security / Auth | **S** | Post-MVP | Medium | Deferred |
 | **B-13** | **Multi-Tenant Organization RBAC**<br>Organization tenancy allowing team members to share, fork, and manage collaborative rule graphs with role-based permissions. | Backend / Models | **L** | Post-MVP | Low | Deferred |
 | **B-14** | **Custom Sensor Unit Conversion Node**<br>Pre-processing canvas node providing mathematical unit conversion (e.g. Celsius $\leftrightarrow$ Fahrenheit, Bar $\leftrightarrow$ PSI). | Frontend / Nodes | **S** | Post-MVP | Low | Deferred |
-| **B-15** | **Live Recharts Telemetry Dashboard**<br>Dedicated real-time analytics page with time-series line and area charts for historical and live sensor telemetry. | Frontend / UI | **M** | Post-MVP | Medium | Deferred |
+| **B-15** | **Live Recharts Telemetry Dashboard**<br>Code-split `LiveLineChart` + `LiveStatCards` panel fed by authenticated 100-pt WebSocket streams with rAF throttling, alert markers, pause/resume, and offline HTTP polling fallback. | Frontend / UI | **M** | Post-MVP | Medium | **Delivered** |
 
 ---
 
@@ -53,7 +53,7 @@ This backlog tracks architectural improvements, technical enhancements, and defe
 | **B-12: Refresh Token Rotation** | **S** | **Defer** | Touches authentication schema and cookie contracts; deferred to post-MVP to maintain current frozen client contract. |
 | **B-13: Multi-Tenant RBAC** | **L** | **Defer** | Large scope (> 6h); requires enterprise organization entities, membership permissions, and graph ACLs. |
 | **B-14: Unit Conversion Node** | **S** | **Defer** | Product feature; frozen per post-review hardening guidelines (zero new product features). |
-| **B-15: Recharts Live Dashboard** | **M** | **Defer** | New visualization feature; frozen per post-review hardening guidelines. |
+| **B-15: Recharts Live Dashboard** | **M** | **Delivered** | Implemented lazy-loaded `LiveLineChart` + `LiveStatCards` fed by WebSocket telemetry with offline polling fallback (`telemetryWindow.test.js` + Playwright Journey 6). |
 
 ---
 
@@ -113,7 +113,7 @@ Security verification against the `v1.0.0` codebase resolved HTTP 3xx webhook re
 
 | ID | Gap / Enhancement | Code Reference | Size | Rationale / Risk |
 | :-: | :--- | :--- | :---: | :--- |
-| **SEC-01** | **Scoped & Authenticated WebSocket Telemetry Broadcast** | `backend/server.js` (`broadcastTelemetry`), `Telemetry.js` | **M** | `broadcastTelemetry()` emits `TELEMETRY_INGEST` / `TELEMETRY_BATCH_INGEST` to all open WS clients without requiring JWT auth or user ownership scoping (`Telemetry` schema lacks `owner`). |
+| **SEC-01** | **Scoped & Authenticated WebSocket Telemetry Broadcast** | `backend/server.js`, `activityTracker.js`, `Telemetry.js`, `tests/wsIsolation.test.js` | **M** | **Delivered** — WebSocket broadcasts enforce JWT `ws.ownerId`, `subscribeTelemetry`/`subscribeAlerts`/`subscribeDeliveries`/`subscribeGraph` subscriptions, and `RuleGraph` ownership; verified unauthenticated and cross-user sockets receive nothing (`wsIsolation.test.js`). |
 | **SEC-02** | **Post-DNS SSRF IP Re-Check & Socket Pinning** | `backend/src/services/actionDispatcher.js` (`isSafeUrl`) | **M** | `isSafeUrl()` inspects hostname/IP strings and `fetch` rejects HTTP redirects, but DNS records (`dns.lookup`) resolving public domains to internal/metadata IPs (or DNS rebinding) are not checked at socket connect time. |
 | **SEC-03** | **Mask Webhook URL Query Params & Userinfo in Logs/Responses** | `DeliveryLog.js`, `ruleRunner.js`, `graph.controller.js` | **S** | NexusFlow has no separate webhook signing secret field, so if a user embeds a token/secret in a `target` query string, `DeliveryLog`, console logs, and API responses return it unmasked. |
 | **SEC-04** | **Cross-User `GET /api/deliveries` Ownership Integration Test** | `delivery.controller.js`, `e2e/tests/user-journeys.spec.js` | **S** | `getDeliveries` filters by `{ owner: req.user._id }` in code, but automated cross-user isolation tests (`Journey 9`) currently assert graphs and alerts only. |

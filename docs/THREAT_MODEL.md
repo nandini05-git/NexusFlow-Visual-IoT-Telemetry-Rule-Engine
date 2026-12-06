@@ -45,12 +45,11 @@
 - **Threats**: IDOR on `/api/graphs/:id`, reading another user's alerts/delivery logs, subscribing a WebSocket to another engineer's active rule triggers.
 - **Code Mitigations**:
   - Every `RuleGraph`, `AlertEvent`, `DeliveryLog`, and `sensorSimulator` read/write filters by `{ owner: req.user._id }` (`graph.controller.js`, `alert.controller.js`, `delivery.controller.js`, `simulate.controller.js`).
-  - WebSocket `nodeActivity` and `ruleFired` streams are tracked per `(graphId, ownerId)` in `activityTracker.hasWatchers()` using JWT-verified `ws.ownerId` (`activityTracker.js`, `server.js`).
+  - Telemetry readings created via `sensorSimulator` or JWT-authenticated `POST /api/ingest` tag `metadata.owner` (`Telemetry.js`, `ingest.controller.js`). WebSocket `broadcastTelemetry()`, `activityTracker.emitTelemetry()`, `recordAlert()`, `recordDelivery()`, `recordNodeActivity()`, and `recordRuleFired()` deliver strictly to JWT-authenticated sockets whose `ws.ownerId === ownerId` and active subscription (`subscribeTelemetry`, `subscribeGraph`, `subscribeAlerts`, `subscribeDeliveries`), returning errors and emitting nothing to unauthenticated or cross-user sockets (`backend/tests/wsIsolation.test.js`, `activityTracker.test.js`). When MongoDB is connected, `subscribeGraph` also verifies `RuleGraph` ownership in MongoDB.
   - Browser E2E Journey 9 confirms cross-user isolation for saved graphs and alerts (`e2e/tests/user-journeys.spec.js`).
-- **Residual Risks / Gaps (Verified `partial` on WS Telemetry & Uncovered Delivery Test)**:
-  - **`broadcastTelemetry()` (`backend/server.js:153-160`)**: Sends `TELEMETRY_INGEST` and `TELEMETRY_BATCH_INGEST` messages to **all** open WebSocket connections without checking JWT authentication or user ownership (tracked as `SEC-01`).
-  - **Device-Scoped Telemetry**: `Telemetry` documents have no `owner` field (`Telemetry.js`), so authenticated `/api/telemetry` queries filter by `deviceId`/`sensorType` across shared ingestion data (`ingest.controller.js`).
-  - **Delivery Isolation Test**: `GET /api/deliveries` filters by `{ owner: req.user._id }` in code, though Journey 9 only asserts graphs and alerts (`SEC-04`).
+- **Residual Risks / Gaps**:
+  - **Device-Scoped REST Telemetry & Unowned Hardware Ingest**: `GET /api/telemetry` and `GET /api/telemetry/stats` remain device-scoped (`deviceId`/`sensorType`) across persisted telemetry, while unowned hardware readings without an `ownerId` are never broadcast globally over WebSockets.
+  - **Delivery Isolation Test (`SEC-04`)**: `GET /api/deliveries` filters by `{ owner: req.user._id }` in code and WS `deliveryLogged` is verified in `wsIsolation.test.js`, though Playwright Journey 9 only asserts REST graphs and alerts.
 
 ### C. Server-Side Request Forgery (SSRF) via Webhook Nodes
 - **Threats**: Attackers configuring `actionTrigger` webhooks targeting `http://169.254.169.254` (cloud metadata), `http://127.0.0.1:27017` (MongoDB), RFC 1918 LAN IPs, `file://` URIs, HTTP 302 open redirects, or malicious DNS records pointing to `127.0.0.1`.

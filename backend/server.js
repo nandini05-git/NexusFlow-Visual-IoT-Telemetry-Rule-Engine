@@ -1,8 +1,9 @@
 import http from 'http';
-import { WebSocketServer, WebSocket } from 'ws';
+import { WebSocketServer } from 'ws';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import app from './src/app.js';
+import RuleGraph from './src/models/RuleGraph.js';
 import { connectDB } from './src/config/db.js';
 import {
   validateEnv,
@@ -85,8 +86,8 @@ wss.on('connection', (ws, req) => {
     })
   );
 
-  // Handle graph subscription & heartbeat messages from browser client
-  ws.on('message', (raw) => {
+  // Handle authenticated graph, telemetry, alert, delivery subscriptions & heartbeat messages
+  ws.on('message', async (raw) => {
     try {
       const msg = JSON.parse(raw);
 
@@ -96,28 +97,128 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
-      if (msg.type === 'subscribeGraph' || msg.type === 'auth') {
-        const token = msg.token;
-        if (token) {
-          try {
-            const decoded = jwt.verify(token, secret);
-            const userId = decoded.id || decoded.userId;
-            if (userId) {
-              activityTracker.registerSocket(ws, userId, msg.graphId);
-              ws.send(
-                JSON.stringify({
-                  type: 'GRAPH_SUBSCRIBED',
-                  graphId: msg.graphId,
-                  timestamp: new Date().toISOString(),
-                })
-              );
-            }
-          } catch {
-            ws.send(JSON.stringify({ type: 'ERROR', message: 'Invalid token for graph subscription' }));
+      // Authenticate socket via explicit JWT token if supplied
+      if (msg.token) {
+        try {
+          const decoded = jwt.verify(msg.token, secret);
+          const userId = decoded.id || decoded.userId;
+          if (!userId) {
+            ws.send(JSON.stringify({ type: 'ERROR', message: 'Invalid token payload' }));
+            return;
           }
-        } else if (msg.graphId && ws.ownerId) {
+          activityTracker.registerSocket(ws, userId);
+        } catch {
+          ws.send(JSON.stringify({ type: 'ERROR', message: 'Invalid token for WebSocket session' }));
+          return;
+        }
+      }
+
+      if (msg.type === 'auth') {
+        if (!ws.ownerId) {
+          ws.send(JSON.stringify({ type: 'ERROR', message: 'Authentication token required' }));
+          return;
+        }
+        ws.send(
+          JSON.stringify({
+            type: 'AUTHENTICATED',
+            userId: ws.ownerId,
+            timestamp: new Date().toISOString(),
+          })
+        );
+        return;
+      }
+
+      if (msg.type === 'subscribeGraph') {
+        if (!ws.ownerId) {
+          ws.send(
+            JSON.stringify({ type: 'ERROR', message: 'Authentication required to subscribe' })
+          );
+          return;
+        }
+        if (
+          msg.graphId &&
+          mongoose.connection?.readyState === 1 &&
+          mongoose.Types.ObjectId.isValid(msg.graphId)
+        ) {
+          const ownsGraph = await RuleGraph.exists({ _id: msg.graphId, owner: ws.ownerId });
+          if (!ownsGraph) {
+            ws.send(
+              JSON.stringify({
+                type: 'ERROR',
+                message: 'Forbidden: Graph is not owned by authenticated user.',
+              })
+            );
+            return;
+          }
+        }
+        if (msg.graphId) {
           activityTracker.subscribeGraph(ws, msg.graphId);
         }
+        ws.send(
+          JSON.stringify({
+            type: 'GRAPH_SUBSCRIBED',
+            graphId: msg.graphId,
+            timestamp: new Date().toISOString(),
+          })
+        );
+        return;
+      }
+
+      if (msg.type === 'subscribeTelemetry') {
+        if (!ws.ownerId) {
+          ws.send(
+            JSON.stringify({ type: 'ERROR', message: 'Authentication required for telemetry stream' })
+          );
+          return;
+        }
+        activityTracker.subscribeTelemetry(ws, {
+          deviceId: msg.deviceId || null,
+          sensorType: msg.sensorType || null,
+        });
+        ws.send(
+          JSON.stringify({
+            type: 'TELEMETRY_SUBSCRIBED',
+            deviceId: msg.deviceId || null,
+            sensorType: msg.sensorType || null,
+            timestamp: new Date().toISOString(),
+          })
+        );
+        return;
+      }
+
+      if (msg.type === 'unsubscribeTelemetry') {
+        activityTracker.unsubscribeTelemetry(ws);
+        return;
+      }
+
+      if (msg.type === 'subscribeAlerts') {
+        if (!ws.ownerId) {
+          ws.send(
+            JSON.stringify({ type: 'ERROR', message: 'Authentication required for alert stream' })
+          );
+          return;
+        }
+        activityTracker.subscribeAlerts(ws);
+        ws.send(
+          JSON.stringify({ type: 'ALERTS_SUBSCRIBED', timestamp: new Date().toISOString() })
+        );
+        return;
+      }
+
+      if (msg.type === 'subscribeDeliveries') {
+        if (!ws.ownerId) {
+          ws.send(
+            JSON.stringify({
+              type: 'ERROR',
+              message: 'Authentication required for delivery stream',
+            })
+          );
+          return;
+        }
+        activityTracker.subscribeDeliveries(ws);
+        ws.send(
+          JSON.stringify({ type: 'DELIVERIES_SUBSCRIBED', timestamp: new Date().toISOString() })
+        );
       }
     } catch {
       // Ignored non-JSON messages
@@ -149,14 +250,30 @@ wss.on('close', () => {
   clearInterval(heartbeatInterval);
 });
 
-// Broadcast helper for controllers
-export const broadcastTelemetry = (payload) => {
-  const data = JSON.stringify(payload);
-  wss.clients.forEach((client) => {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(data);
-    }
-  });
+// Isolated WebSocket telemetry broadcast helper (only reaches authenticated, subscribed owner sockets)
+export const broadcastTelemetry = (payload, explicitOwnerId = null) => {
+  if (!payload) return 0;
+  const ownerId =
+    explicitOwnerId ||
+    payload.ownerId ||
+    payload.data?.metadata?.owner ||
+    payload.data?.owner ||
+    null;
+
+  if (!ownerId) {
+    // Unowned readings are never broadcast to arbitrary user sockets
+    return 0;
+  }
+
+  if (payload.type === 'TELEMETRY_BATCH_INGEST') {
+    const list = payload.readings || (payload.data ? [payload.data] : []);
+    return activityTracker.emitTelemetryBatch(ownerId, list);
+  }
+
+  if (payload.data) {
+    return activityTracker.emitTelemetry(ownerId, payload.data);
+  }
+  return 0;
 };
 
 app.set('broadcastTelemetry', broadcastTelemetry);

@@ -72,5 +72,16 @@ test.describe('NexusFlow Accessibility Audit (@axe-core/playwright)', () => {
       (v) => v.impact === 'serious' || v.impact === 'critical'
     );
     expect(seriousOrCritical, formatViolations(seriousOrCritical)).toEqual([]);
+
+    // Also open Telemetry drawer (lazy-loaded LiveLineChart + LiveStatCards) and verify WCAG compliance
+    await page.getByRole('button', { name: /Telemetry/i }).click();
+    await expect(page.locator('[data-testid="live-chart-panel"]')).toBeVisible();
+    const drawerResults = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    const drawerViolations = drawerResults.violations.filter(
+      (v) => v.impact === 'serious' || v.impact === 'critical'
+    );
+    expect(drawerViolations, formatViolations(drawerViolations)).toEqual([]);
   });
 });

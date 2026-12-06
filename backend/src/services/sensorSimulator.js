@@ -79,7 +79,7 @@ class SensorSimulator {
       const value = parseFloat(baseVal.toFixed(2));
 
       const readingDoc = {
-        metadata: { deviceId, sensorType, unit },
+        metadata: { deviceId, sensorType, unit, owner: uid },
         value,
         timestamp: new Date(),
       };
@@ -103,7 +103,7 @@ class SensorSimulator {
       }
 
       if (typeof broadcastFn === 'function') {
-        broadcastFn({ type: 'TELEMETRY_INGEST', data: saved });
+        broadcastFn({ type: 'TELEMETRY_INGEST', ownerId: uid, data: saved }, uid);
       }
     };
 

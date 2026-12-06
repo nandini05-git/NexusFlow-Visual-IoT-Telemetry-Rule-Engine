@@ -23,6 +23,10 @@ const telemetrySchema = new mongoose.Schema(
         default: '',
         trim: true,
       },
+      owner: {
+        type: String,
+        trim: true,
+      },
     },
     value: {
       type: Number,

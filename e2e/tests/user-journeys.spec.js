@@ -258,10 +258,22 @@ test.describe('NexusFlow End-to-End User Journeys', () => {
     expect(simRes.status()).toBe(200);
     await expect(page.getByRole('button', { name: /Stop Sim/i })).toBeVisible();
 
-    // Open Telemetry drawer and verify live telemetry count & table rows update
+    // Open Telemetry drawer and verify code-split live Recharts chart & stats update via WebSocket
     await page.getByRole('button', { name: /Telemetry/i }).click();
     await expect(page.locator('.telemetry-drawer-day3')).toBeVisible();
-    await expect(page.locator('.telemetry-table tbody tr').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-testid="ws-connection-badge"]')).toContainText(/WebSocket Live/i);
+    await expect(page.locator('[data-testid="live-telemetry-chart"] .recharts-surface')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator('[data-testid="stat-latest"]')).not.toHaveText('—');
+    await expect(page.locator('[data-testid="stat-avg"]')).not.toHaveText('—');
+
+    // Verify Pause / Resume control on Live Chart
+    const pauseBtn = page.locator('[data-testid="live-chart-pause-btn"]');
+    await pauseBtn.click();
+    await expect(pauseBtn).toHaveAttribute('aria-pressed', 'true');
+    await pauseBtn.click();
+    await expect(pauseBtn).toHaveAttribute('aria-pressed', 'false');
 
     // Open Alerts drawer and confirm a triggered AlertEvent appears
     await page.getByRole('button', { name: /Alerts/i }).click();

@@ -71,7 +71,7 @@ class RuleRunner {
         : `[ALERT] Rule '${ruleName}' triggered for ${deviceId} (${sensorType}: ${readingVal})`;
 
       try {
-        await AlertEvent.create({
+        const alertDoc = await AlertEvent.create({
           graphId: idStr,
           owner: ownerId,
           ruleName,
@@ -81,6 +81,7 @@ class RuleRunner {
           message: alertMessage,
           triggeredAt: new Date(),
         });
+        activityTracker.recordAlert(idStr, ownerId, alertDoc);
       } catch (err) {
         console.error(`[AlertEvent Save Error] Graph ${idStr}:`, err.message);
       }

@@ -1,8 +1,9 @@
 import fs from 'fs';
+import jwt from 'jsonwebtoken';
 import Telemetry from '../models/Telemetry.js';
 import { getDBStatus } from '../config/db.js';
 import { telemetryBus } from '../compiler/telemetryBus.js';
-import { isDemoMode, isRegistrationEnabled } from '../config/env.js';
+import { isDemoMode, isRegistrationEnabled, getJwtSecret } from '../config/env.js';
 
 let APP_VERSION = '1.0.0';
 try {
@@ -16,14 +17,32 @@ try {
 
 const MAX_BATCH_SIZE = 10000;
 
+const extractOptionalOwnerId = (req) => {
+  if (req.user?._id) return String(req.user._id);
+  const authHeader = req.headers?.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.split(' ')[1];
+    try {
+      const decoded = jwt.verify(token, getJwtSecret());
+      if (decoded?.id || decoded?.userId) {
+        return String(decoded.id || decoded.userId);
+      }
+    } catch {
+      // Optional owner extraction ignores invalid tokens; ingest routes stay governed by optionalApiKeyCheck
+    }
+  }
+  return null;
+};
+
 // Fast shape normalizer for batch and single ingestion
-const normalizeReading = (body) => {
+const normalizeReading = (body, ownerId = null) => {
   if (!body || typeof body !== 'object') return null;
 
   const meta = body.metadata;
   const deviceId = body.deviceId || (meta && meta.deviceId);
   const sensorType = body.sensorType || (meta && meta.sensorType);
   const unit = body.unit !== undefined ? body.unit : (meta && meta.unit) || '';
+  const owner = ownerId || body.owner || (meta && meta.owner) || undefined;
   const rawValue = body.value;
   const numericValue =
     typeof rawValue === 'number'
@@ -41,6 +60,7 @@ const normalizeReading = (body) => {
       deviceId: typeof deviceId === 'string' ? deviceId.trim() : String(deviceId),
       sensorType: typeof sensorType === 'string' ? sensorType.trim() : String(sensorType),
       unit: typeof unit === 'string' ? unit.trim() : String(unit),
+      ...(owner ? { owner: String(owner) } : {}),
     },
     value: numericValue,
     timestamp: body.timestamp ? new Date(body.timestamp) : new Date(),
@@ -65,7 +85,8 @@ export const getHealth = (req, res) => {
 // POST /api/ingest
 export const ingestSingle = async (req, res, next) => {
   try {
-    const normalized = normalizeReading(req.body);
+    const ownerId = extractOptionalOwnerId(req);
+    const normalized = normalizeReading(req.body, ownerId);
 
     if (
       !normalized ||
@@ -89,10 +110,11 @@ export const ingestSingle = async (req, res, next) => {
       console.error('[TelemetryBus Single Error]:', busErr.message);
     }
 
-    // Broadcast if WebSocket server is attached to req.app
+    // Broadcast over WebSocket strictly to authenticated, subscribed owner sockets
+    const resolvedOwner = ownerId || saved?.metadata?.owner || null;
     const broadcastTelemetry = req.app.get('broadcastTelemetry');
-    if (typeof broadcastTelemetry === 'function') {
-      broadcastTelemetry({ type: 'TELEMETRY_INGEST', data: saved });
+    if (typeof broadcastTelemetry === 'function' && resolvedOwner) {
+      broadcastTelemetry({ type: 'TELEMETRY_INGEST', ownerId: resolvedOwner, data: saved }, resolvedOwner);
     }
 
     return res.status(201).json({
@@ -124,11 +146,12 @@ export const ingestBatch = async (req, res, next) => {
       });
     }
 
+    const ownerId = extractOptionalOwnerId(req);
     const docs = [];
     const invalidItems = [];
 
     rawList.forEach((item, index) => {
-      const normalized = normalizeReading(item);
+      const normalized = normalizeReading(item, ownerId);
       if (
         normalized &&
         normalized.metadata.deviceId &&
@@ -180,8 +203,11 @@ export const ingestBatch = async (req, res, next) => {
     }
 
     const broadcastTelemetry = req.app.get('broadcastTelemetry');
-    if (typeof broadcastTelemetry === 'function' && inserted.length > 0) {
-      broadcastTelemetry({ type: 'TELEMETRY_BATCH_INGEST', count: inserted.length });
+    if (typeof broadcastTelemetry === 'function' && inserted.length > 0 && ownerId) {
+      broadcastTelemetry(
+        { type: 'TELEMETRY_BATCH_INGEST', ownerId, count: inserted.length, readings: inserted },
+        ownerId
+      );
     }
 
     return res.status(201).json({

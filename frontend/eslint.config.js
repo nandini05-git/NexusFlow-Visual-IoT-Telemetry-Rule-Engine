@@ -24,6 +24,8 @@ export default [
         fetch: 'readonly',
         WebSocket: 'readonly',
         URL: 'readonly',
+        requestAnimationFrame: 'readonly',
+        cancelAnimationFrame: 'readonly',
       },
     },
     rules: {

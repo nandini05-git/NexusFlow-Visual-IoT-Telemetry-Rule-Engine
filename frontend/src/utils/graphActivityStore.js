@@ -22,6 +22,14 @@ class GraphActivityStore {
     // General store listeners (for status strip, legend, controls)
     this.storeListeners = new Set();
 
+    // WebSocket connection status & live telemetry / alert subscribers (B-15 / SEC-01)
+    this.wsStatus = 'connecting';
+    this.wsError = null;
+    this.telemetryFilter = { deviceId: 'turbine-01', sensorType: 'temperature' };
+    this.telemetryListeners = new Set();
+    this.alertListeners = new Set();
+    this.filterChangeListeners = new Set();
+
     // Rolling metrics
     this.eventsPerSecond = 0;
     this.rollingCounts = [];
@@ -247,7 +255,63 @@ class GraphActivityStore {
       lastAlertTime: this.lastAlertTime,
       prefersReducedMotion: this.prefersReducedMotion,
       activeNodesCount: this.nodeActivity.size,
+      wsStatus: this.wsStatus,
+      wsError: this.wsError,
+      telemetryFilter: this.telemetryFilter,
     };
+  }
+
+  setWsStatus(status, errorMsg = null) {
+    if (this.wsStatus !== status || this.wsError !== errorMsg) {
+      this.wsStatus = status;
+      this.wsError = errorMsg;
+      this.notifyStore();
+    }
+  }
+
+  setTelemetryFilter({ deviceId = 'turbine-01', sensorType = 'temperature' } = {}) {
+    const next = { deviceId, sensorType };
+    const changed =
+      this.telemetryFilter.deviceId !== next.deviceId ||
+      this.telemetryFilter.sensorType !== next.sensorType;
+    this.telemetryFilter = next;
+    if (changed) {
+      for (const cb of this.filterChangeListeners) {
+        cb(next);
+      }
+      this.notifyStore();
+    }
+  }
+
+  onTelemetryFilterChange(callback) {
+    this.filterChangeListeners.add(callback);
+    return () => this.filterChangeListeners.delete(callback);
+  }
+
+  subscribeTelemetry(callback) {
+    this.telemetryListeners.add(callback);
+    return () => this.telemetryListeners.delete(callback);
+  }
+
+  emitIncomingTelemetry(event) {
+    for (const cb of this.telemetryListeners) {
+      cb(event);
+    }
+  }
+
+  subscribeAlertEvents(callback) {
+    this.alertListeners.add(callback);
+    return () => this.alertListeners.delete(callback);
+  }
+
+  emitIncomingAlert(alert) {
+    this.lastAlertTime = alert?.triggeredAt
+      ? new Date(alert.triggeredAt).toLocaleTimeString()
+      : new Date().toLocaleTimeString();
+    for (const cb of this.alertListeners) {
+      cb(alert);
+    }
+    this.notifyStore();
   }
 
   notifyStore() {
@@ -263,6 +327,9 @@ class GraphActivityStore {
     this.nodeActivity.clear();
     this.nodeListeners.clear();
     this.storeListeners.clear();
+    this.telemetryListeners.clear();
+    this.alertListeners.clear();
+    this.filterChangeListeners.clear();
   }
 }
 

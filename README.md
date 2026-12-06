@@ -13,7 +13,7 @@
 - **High-Throughput Time-Series Ingestion**: Single (`POST /api/ingest`) and unordered batched (`POST /api/ingest/batch`, up to 10,000 points/request) endpoints writing to native MongoDB Time-Series collections (`~6.89 bytes/doc` compressed on disk).
 - **No-Code React Flow Rule Canvas**: Drag-and-drop custom nodes for **Data Sources** (Turbine, Temperature, Custom Device), **Math Operations** (Threshold, Moving Average, Sum, Min, Max), and **Action Triggers** (SMS Alert, REST Webhook) with Undo/Redo, Auto-Layout, Draft-07 JSON Schema export, and pre-built templates.
 - **Dynamic Server-Side RxJS Compiler**: Validates DAGs using Kahn's topological sort (`graphParser.js`), rejects cycles and orphan nodes cleanly, compiles shared multi-branch RxJS streams (`compileGraph.js`), and hot-activates/deactivates rules in memory (`ruleRunner.js`) with alert cooldown suppression.
-- **Real-Time Wire Glow & Live Dashboard**: Throttled 5 Hz (200 ms) WebSocket telemetry (`ws`) lights up active `GlowEdge` connectors and node telemetry badges while polling/streaming alerts, throughput stats, and an interactive **Simulate Sensor** demo trigger.
+- **Real-Time Wire Glow & Live Recharts Dashboard**: Authenticated, per-owner isolated WebSockets (`ws`) animate active `GlowEdge` connectors at 5 Hz (200 ms) and stream a 100-point rolling Recharts time-series chart (`LiveLineChart`, code-split via `React.lazy`) + `LiveStatCards` (`latest`/`min`/`max`/`avg`), with alert reference markers, pause/resume controls, and automatic HTTP polling fallback when offline.
 - **SSRF Firewall & Delivery Audit Trail**: Blocks loopback, RFC 1918 private subnets, non-HTTP protocols, and cloud metadata endpoints (`169.254.169.254`) on both frontend validation and backend dispatch, recording 3-attempt exponential backoff retries in `DeliveryLog`.
 - **CI, Docker & Cloud Ready**: Multi-stage non-root Docker Compose stack, fail-fast production startup checks, GitHub Actions CI (`backend`, `frontend`, `e2e`), `c8`/`vitest` coverage thresholds, and WCAG 2.1 AA Playwright + Axe browser verification.
 
@@ -168,16 +168,17 @@ flowchart TD
   - **Authentication**: JWT (`jsonwebtoken`) & password hashing with `bcryptjs`
   - **Validation**: Server-side DAG validation (Kahn's topological sort, cycle detection, orphan detection)
   - **Security**: Optional `x-api-key` ingestion gate via `INGEST_API_KEY`
-  - **Real-Time Communication**: WebSockets (`ws`)
+  - **Real-Time Communication**: WebSockets (`ws`) with JWT authentication, origin checks, and per-owner/subscription isolation across telemetry, node activity, alerts, and deliveries
 - **Frontend**:
   - **Framework**: React 18 + Vite
   - **Routing**: `react-router-dom` v7
   - **State & Auth**: React Context API (`AuthContext`) with persistent JWT sessions in `localStorage`
   - **Canvas & Flow Builder**: `@xyflow/react` (React Flow) with custom nodes, interactive controls, and DAG connection validation
+  - **Live Charts & Telemetry**: Code-split Recharts (`LiveLineChart.jsx`, `LiveStatCards.jsx`) displaying a 100-point WebSocket window with rAF throttling and HTTP polling fallback
   - **Node Library**: Categorized palette (Data Sources, Math Operations, Action Triggers) with inline configuration editing
   - **Graph Persistence & Execution**: Graph Name toolbar, Save/Update to Server, Load Graph dropdown, Compile Check modal, Activate/Deactivate controls, and Status Badge (`draft` / `active`)
-  - **Alerts & Graphs Drawers**: Live Alert Log drawer polling `/api/alerts` every 5 seconds and "My Graphs" manager drawer (open, rename, delete)
-  - **Testing**: Vitest for graph serialization & topological validation (`serializeGraph.test.js`)
+  - **Alerts, Deliveries & Graphs Drawers**: Live Alert Log drawer, Deliveries drawer, and "My Graphs" manager drawer (open, rename, delete)
+  - **Testing**: Vitest for graph serialization, activity store, and telemetry window helpers (`serializeGraph.test.js`, `graphActivityStore.test.js`, `telemetryWindow.test.js`)
   - **HTTP Client**: Axios with automatic Bearer token interceptor
   - **Icons & Styling**: Lucide React + Cyberpunk/Industrial IoT Dark Navy Aesthetic
 
@@ -419,11 +420,11 @@ cd frontend; npm run build # Production asset bundle check
 NexusFlow validates quality across four automated layers in CI (`.github/workflows/ci.yml`):
 
 1. **Backend Unit & Coverage (`backend/`)**:
-   - `npm run test:coverage` runs `c8` over `npm run test:unit` (49 tests across 7 test suites) with minimum thresholds (`65%` lines, `60%` functions, `60%` branches).
+   - `npm run test:coverage` runs `c8` over `npm run test:unit` (53 tests across 8 test files, including `tests/wsIsolation.test.js`) with minimum thresholds (`65%` lines, `60%` functions, `60%` branches).
 2. **Backend HTTP Integration & Smoke (`backend/`)**:
    - With MongoDB and `npm start` running, `npm test` executes `testAuth.js`, `testIngest.js`, and `testWeek2Compiler.js` alongside unit suites; `npm run smoke` verifies 11 core end-to-end API & WS paths.
 3. **Frontend Unit, Coverage & Build (`frontend/`)**:
-   - `npm run test:coverage` runs Vitest with `@vitest/coverage-v8` enforcing `>= 70%` lines, statements, functions, and branches; `npm run build` verifies route-level `React.lazy` production chunking.
+   - `npm run test:coverage` runs Vitest with `@vitest/coverage-v8` (`20` tests across 3 files: serialization, activity store, and rolling telemetry window) enforcing `>= 70%` lines, statements, functions, and branches; `npm run build` verifies route and chart (`LiveLineChart`) `React.lazy` production chunking.
 4. **Browser E2E & WCAG 2.1 AA Accessibility (`e2e/`)**:
    - `npm run e2e` from the repository root launches the backend and Vite preview/dev servers against test configuration, seeds demo data via `backend/scripts/seedDemo.js`, and executes 9 Playwright user journeys plus 4 `@axe-core/playwright` audits (`/`, `/login`, `/register`, `/dashboard`) checking zero `serious` or `critical` violations.
    - See [docs/quality-report.md](docs/quality-report.md) for measured `v1.0.0` coverage, accessibility fixes, bundle-splitting metrics, and CI notes.
