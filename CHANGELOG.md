@@ -4,6 +4,24 @@ All notable changes to the **NexusFlow** Visual IoT Telemetry & Rule Engine are 
 
 ---
 
+## [1.0.1] - 2026-12-07
+
+### Added
+- **Live Recharts Telemetry Dashboard (`B-15`)**:
+  - Added lazy-loaded `LiveLineChart.jsx` (`recharts`, 100-point rolling window, device/sensor selectors, pause/resume toggle, alert threshold reference markers, WS status indicator, and empty/error states) and `LiveStatCards.jsx` (latest/min/max/avg + trend) backed by `frontend/src/utils/telemetryWindow.js` and offline polling fallback.
+- **WebSocket Per-User Isolation (`SEC-01`)**:
+  - Enforced JWT authentication (`ws.ownerId`) and ownership checks across `TELEMETRY_INGEST`, `nodeActivity`, `ruleFired`, `alertTriggered`, and `deliveryLogged` streams (`backend/tests/wsIsolation.test.js`).
+- **DNS-Level SSRF & Redirect Re-Validation (`SEC-02`)**:
+  - Added `isSafeIpAddress()` and `resolveAndValidateUrl()` (`dns.promises.lookup({ all: true })`) in `backend/src/services/actionDispatcher.js`, blocking resolved IPv4 and IPv6 loopback, RFC 1918, link-local, metadata, and IPv4-mapped IPv6 targets, plus manual `3xx` redirect hop re-validation (`backend/tests/securityV101.test.js`).
+- **Webhook Credential Masking & Delivery Isolation Tests (`SEC-03`, `SEC-04`)**:
+  - Added `backend/src/utils/maskSecrets.js` (`maskWebhookUrl`, `maskGraphWebhookTargets`, `mergePreservedWebhookTargets`) to mask query-string tokens and `user:pass@` credentials across console logs, `DeliveryLog`, `AlertEvent`, and REST API responses.
+  - Added cross-user `GET /api/deliveries` isolation tests in `backend/tests/securityV101.test.js` and Playwright Journey 9 (`e2e/tests/user-journeys.spec.js`).
+
+### Changed
+- Bumped workspace, backend, frontend, and e2e versions to `1.0.1` and updated `docs/ingestion-audit.md` (including repetitive mock data compression caveat), `SECURITY.md`, `docs/THREAT_MODEL.md`, `docs/backlog.md`, `docs/quality-report.md`, `docs/FINAL_REPORT.md`, `docs/INTERNSHIP_REPORT_NOTES.md`, and `README.md`.
+
+---
+
 ## [1.0.0] - 2026-12-02
 
 ### Added

@@ -3,8 +3,8 @@
 > **Project**: NexusFlow — Visual IoT Telemetry & Reactive Rule Engine  
 > **Client / Sponsor**: Infotact Solutions  
 > **Stack**: MongoDB (Native Time-Series) • Express.js • React 18 (React Flow) • Node.js (RxJS 7) • WebSockets  
-> **Final Release Milestone**: Week 4 — Final Submission (`week4-final`)  
-> **Date**: 26 November 2026  
+> **Final Release Milestone**: `v1.0.1` — Final Release (succeeding `week4-final` & `v1.0.0`)  
+> **Date**: 7 December 2026  
 
 ---
 
@@ -77,6 +77,7 @@ flowchart TD
 | **Week 3** | • WebSocket telemetry streaming layer (`ws`)<br>• Real-time graph watcher registry with client subscription sync<br>• Zero-cost overhead when no client socket is connected<br>• Dynamic throughput monitoring | Real-time bi-directional streaming | **100% COMPLETE** |
 | **Week 4** | • Outbound action dispatcher with SSRF firewall (`isSafeUrl`)<br>• Webhook delivery with exponential backoff & 3 retries<br>• Outbound delivery audit log schema (`DeliveryLog`)<br>• Interactive Deliveries drawer & diagnostic SSRF test tool<br>• Custom animated `GlowEdge` canvas wires & node pulse states<br>• Canvas status strip, legend, and accessibility compliance (`prefers-reduced-motion`) | Outbound dispatchers, security hardening & visual polish | **100% COMPLETE** |
 | **Post-Review Hardening** | • Automated Continuous Integration via GitHub Actions (`.github/workflows/ci.yml`)<br>• Hardened multi-stage Dockerfiles (`backend/Dockerfile`, `frontend/Dockerfile`) with non-root execution<br>• Production orchestration via `docker-compose.yml` with MongoDB 7.0 healthchecks<br>• Zero ESLint errors & zero warnings across all repositories<br>• Developer & Extension Guide (`docs/DEVELOPMENT.md`) & `CHANGELOG.md` | CI/CD automation, containerization & developer ergonomics | **100% COMPLETE** |
+| **`v1.0.1` Security & Live Charts** | • Live Recharts dashboard (`LiveLineChart` + `LiveStatCards`, lazy chunk)<br>• JWT-isolated WebSocket telemetry/alert/delivery streams (`SEC-01`)<br>• DNS-level SSRF resolution + `3xx` redirect re-validation (`SEC-02`)<br>• Webhook token/credential masking (`SEC-03`) & cross-user delivery isolation (`SEC-04`) | Real-time telemetry charts & deep security hardening | **100% COMPLETE (`v1.0.1`)** |
 
 ---
 
@@ -85,19 +86,18 @@ flowchart TD
 All performance figures below were measured through automated load testing scripts against live MongoDB Atlas cloud infrastructure.
 
 ### 4.1 Ingestion Throughput (`node scripts/loadTest.js`)
-* **Sustained Batch Throughput**: **7,605 to 18,638 writes/second** across live cloud WAN (peak bursts reaching **21,000 writes/sec**, historical peak **22,570 writes/sec**)
-* **Final Freeze Benchmark Run**: **114,000 documents** sent in 114 batches with **0 failures** across 14.99 seconds (**7,605 writes/sec**)
+* **`v1.0.1` Verification Throughput**: **8,551 writes/sec** (`91,000` documents across `91` batches in `10.64s`, `0` failures, `p50` = `305 ms`, `p95` = `4,169 ms`)
+* **Historical Sustained Batched Range**: **7,605 to 18,638 writes/second** across live cloud WAN (historical peak bursts up to **21,000–22,570 writes/sec**)
 * **Batch Size**: 1,000 readings per request (`insertMany(..., { ordered: false, lean: true })`)
-* **Reliability**: **0 failed writes** across over 1,000,000 benchmarked records
-* **Latency Profile**: `p50` = 408 ms, `p95` = 1,772 ms across cloud network WAN round-trips to MongoDB Atlas
+* **Reliability**: **0 failed writes** across verified runs
 
 ### 4.2 Storage Efficiency Audit (`npm run storage:stats`)
-* **Total Ingested Records**: **1,034,360 records**
-* **Underlying Storage Buckets**: 1,170 buckets spanning 3,600s time windows
-* **Raw BSON Data Size**: ~118.37 MB (estimated at ~120 bytes/doc)
-* **Actual Disk Storage Size**: **6.801 MB** (Data: 5.954 MB, Index: 1.430 MB)
-* **Average Storage per Record**: **6.89 bytes per document on disk** (6.04 logical bytes/record)
-* **Cloud Storage Reduction**: **94.3% space reduction** achieved via MongoDB native columnar zstandard/snappy compression
+* **Total Ingested Records (`v1.0.1`)**: **1,281,539 records**
+* **Underlying Storage Buckets**: 1,484 buckets spanning 3,600s time windows
+* **Estimated Conventional BSON Size**: ~146.66 MB (estimated at ~120 bytes/doc)
+* **Actual Disk Storage Size**: **7.176 MB** (`7,524,352` bytes on disk; Data: `7.392 MB`, Index: `1.340 MB`)
+* **Average Storage per Record**: **5.87 bytes per document on disk** (`6.05` logical bytes/record)
+* **Cloud Storage Reduction**: **~95.1% space reduction** via MongoDB Time-Series columnar compression *(Note: this low byte-per-record figure comes from compression on repetitive mock load-test payloads and is not typical of diverse real-world production streams; see [docs/ingestion-audit.md](ingestion-audit.md).)*
 
 ### 4.3 WebSocket Streaming Benchmark (`node scripts/wsLoadTest.js`)
 * **Concurrent Clients**: 5 concurrent WebSocket connections
@@ -110,17 +110,14 @@ All performance figures below were measured through automated load testing scrip
 
 ## 5. Security Posture & Enterprise Hardening
 
-1. **SSRF Firewall (`actionDispatcher.isSafeUrl`)**:
-   - Strictly blocks attempts to use webhook triggers to probe internal networks.
-   - Rejects loopback addresses (`localhost`, `127.0.0.1`, `::1`, `0.0.0.0`).
-   - Rejects private RFC 1918 ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`).
-   - Rejects cloud instance metadata endpoints (`169.254.169.254`).
-   - Rejects non-HTTP/HTTPS schemes (`file://`, `ftp://`, `gopher://`).
-   - Configurable override `ALLOW_PRIVATE_WEBHOOKS` strictly defaults to `false`.
+1. **Multi-Layer SSRF & Secret Redaction (`actionDispatcher.js`, `maskSecrets.js`)**:
+   - Blocks `localhost`, loopback (`127.0.0.0/8`, `::1`), RFC 1918 subnets (`10/8`, `172.16/12`, `192.168/16`), link-local / cloud metadata (`169.254.0.0/16`, `fe80::/10`), IPv4-mapped IPv6 (`::ffff:...`), and non-HTTP/HTTPS schemes (`ALLOW_PRIVATE_WEBHOOKS` defaults to `false`).
+   - Resolves target hostnames at dispatch time via `dns.promises.lookup({ all: true })` (`resolveAndValidateUrl()`) and re-validates every HTTP `3xx` `Location` header manually (`redirect: 'manual'`).
+   - Masks query-string tokens and `user:pass@` URL credentials (`maskWebhookUrl()`) in logs, `DeliveryLog`, `AlertEvent`, and REST responses.
 2. **Three-Tier Rate Limiting (`express-rate-limit`)**:
-   - `authLimiter`: 10 requests / 15 min on `/api/auth` to thwart brute-force password attempts.
-   - `apiLimiter`: 300 requests / 15 min for general REST management.
-   - `ingestLimiter`: Dedicated high-volume tier for authorized IoT hardware.
+   - `authLimiter`: `30` requests / `15 min` default on `/api/auth` to thwart brute-force password attempts.
+   - `apiLimiter`: `1,000` requests / `15 min` default for general REST management.
+   - `ingestLimiter`: Configurable via `INGEST_RATE_LIMIT` (disabled by default for high-throughput gateways).
 3. **HTTP Hardening (`helmet`)**:
    - Cross-Site Scripting (XSS) filter protection.
    - Strict Content Security Policy (CSP) and MIME-type sniffing suppression.
@@ -136,16 +133,13 @@ All performance figures below were measured through automated load testing scrip
 
 The project features comprehensive automated test coverage across both backend services and frontend components:
 
-| Test Suite | File | Focus Areas | Result |
+| Test Suite | File(s) | Focus Areas | Result |
 | :--- | :--- | :--- | :---: |
-| **Compiler Suite** | `backend/tests/compiler.test.js` | Kahn's topological sort, DAG cycle detection, multi-branch stream compilation | **PASS (6/6)** |
-| **Rule Runner Suite** | `backend/tests/ruleRunner.test.js` | Graph activation/deactivation, alert cooldown suppression, in-memory Map | **PASS (6/6)** |
-| **Hardening Suite** | `backend/tests/hardening.test.js` | Rate limiting, error handling envelopes, request ID tracing | **PASS (5/5)** |
-| **Action Dispatcher Suite**| `backend/tests/actionDispatcher.test.js` | SSRF firewall rejection, mock SMS gateway, webhook retry mechanism | **PASS (9/9)** |
-| **Activity Tracker Suite**| `backend/tests/activityTracker.test.js` | Throttled 5Hz flush, zero-overhead skip, user/graph tenant isolation | **PASS (7/7)** |
-| **End-to-End Smoke Test** | `backend/scripts/e2eSmoke.js` | 11-step complete lifecycle test from auth to ingestion and activation | **PASS (11/11)** |
-| **Graph Serialization** | `frontend/src/utils/serializeGraph.test.js` | 15-node complex DAG serialization, Draft-07 schema compliance | **PASS (7/7)** |
-| **Graph Activity Store**| `frontend/src/utils/graphActivityStore.test.js` | Client activity store, fine-grained node subscriptions, motion toggle | **PASS (6/6)** |
+| **Backend Unit & Security Suites** | `backend/tests/*.test.js` (`9` files, `59` tests) | Compiler DAG/RxJS, `ruleRunner`, hardening, `actionDispatcher`, `activityTracker`, production guardrails, `coverageAdditions`, `wsIsolation` (`SEC-01`), `securityV101` (`SEC-02/03/04`) | **PASS (`59/59`)** |
+| **Backend HTTP Integration Suites** | `testAuth.js`, `testIngest.js`, `testWeek2Compiler.js` | Auth/JWT routes, ingestion & stats endpoints, compile/activate/alert lifecycle | **PASS (`9/9`, `11/11`, `14/14`)** |
+| **End-to-End Smoke Test** | `backend/scripts/e2eSmoke.js` | 11-step complete lifecycle test from auth to ingestion and activation | **PASS (`11/11`)** |
+| **Frontend Vitest Suites** | `frontend/src/utils/*.test.js` (`3` files, `20` tests) | DAG serialization (`8/8`), `graphActivityStore` (`8/8`), live chart window (`4/4`) | **PASS (`20/20`)** |
+| **Playwright E2E & Axe Accessibility** | `e2e/tests/*.spec.js` (`13` specs, 2 consecutive runs) | `9` headless Chromium journeys + `4` WCAG 2.1 AA `@axe-core/playwright` scans | **PASS (`13/13` x2)** |
 
 ---
 

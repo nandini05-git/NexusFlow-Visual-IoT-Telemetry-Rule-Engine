@@ -3,6 +3,10 @@ import { parseGraph } from '../compiler/graphParser.js';
 import { compileGraph } from '../compiler/compileGraph.js';
 import ruleRunner from '../compiler/ruleRunner.js';
 import { getDemoLimits } from '../config/env.js';
+import {
+  maskGraphWebhookTargets,
+  mergePreservedWebhookTargets,
+} from '../utils/maskSecrets.js';
 
 const validateDemoGraphLimits = (graphPayload) => {
   const { demoMode, maxWebhookTargetsPerGraph } = getDemoLimits();
@@ -85,7 +89,7 @@ export const createGraph = async (req, res, next) => {
     return res.status(201).json({
       success: true,
       message: 'Rule graph created successfully.',
-      data: saved,
+      data: maskGraphWebhookTargets(saved),
     });
   } catch (error) {
     next(error);
@@ -102,7 +106,7 @@ export const getGraphs = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       count: graphs.length,
-      data: graphs,
+      data: graphs.map(maskGraphWebhookTargets),
     });
   } catch (error) {
     next(error);
@@ -126,7 +130,7 @@ export const getGraphById = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      data: graph,
+      data: maskGraphWebhookTargets(graph),
     });
   } catch (error) {
     next(error);
@@ -175,16 +179,17 @@ export const updateGraph = async (req, res, next) => {
     }
 
     if (graph !== undefined) {
-      const demoWebhookErr = validateDemoGraphLimits(graph);
+      const mergedGraph = mergePreservedWebhookTargets(graph, existing.graph);
+      const demoWebhookErr = validateDemoGraphLimits(mergedGraph);
       if (demoWebhookErr) {
         return res.status(403).json({
           success: false,
           message: demoWebhookErr,
         });
       }
-      if (graph.nodes && graph.nodes.length > 0) {
+      if (mergedGraph.nodes && mergedGraph.nodes.length > 0) {
         try {
-          parseGraph(graph);
+          parseGraph(mergedGraph);
         } catch (valErr) {
           return res.status(400).json({
             success: false,
@@ -193,7 +198,7 @@ export const updateGraph = async (req, res, next) => {
           });
         }
       }
-      existing.graph = graph;
+      existing.graph = mergedGraph;
     }
 
     const updated = await existing.save();
@@ -201,7 +206,7 @@ export const updateGraph = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: 'Rule graph updated successfully.',
-      data: updated,
+      data: maskGraphWebhookTargets(updated),
     });
   } catch (error) {
     next(error);
@@ -261,7 +266,7 @@ export const activateGraph = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: `Rule graph '${graphDoc.name}' activated and running.`,
-      data: graphDoc,
+      data: maskGraphWebhookTargets(graphDoc),
       metadata: runResult.metadata,
       activatedAt: runResult.activatedAt,
     });
@@ -299,7 +304,7 @@ export const deactivateGraph = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: `Rule graph '${graphDoc.name}' deactivated.`,
-      data: graphDoc,
+      data: maskGraphWebhookTargets(graphDoc),
     });
   } catch (error) {
     next(error);

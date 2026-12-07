@@ -5,7 +5,7 @@
 ---
 
 ## 1. Introduction
-- **Project Title & Sponsor**: *NexusFlow — Visual IoT Telemetry & Rule Engine* (built for **Infotact Solutions** over Weeks 1–4 plus hardening/release `v1.0.0`).
+- **Project Title & Sponsor**: *NexusFlow — Visual IoT Telemetry & Rule Engine* (built for **Infotact Solutions** over Weeks 1–4 plus hardening/release `v1.0.1`).
 - **Problem Statement**:
   - High-frequency IoT telemetry stresses conventional row/document databases (storage bloat and slow ingestion round-trips).
   - Hardcoding alerting rules in backend code forces developer involvement and server redeploys whenever operational thresholds change.
@@ -63,8 +63,8 @@
 
 ## 5. Testing & Verification Strategy
 - **Unit & Coverage Suites**:
-  - Backend (`backend/npm run test:coverage` via `c8`): `49` tests across `compiler.test.js`, `ruleRunner.test.js`, `hardening.test.js`, `actionDispatcher.test.js`, `activityTracker.test.js`, `production.test.js`, `coverageAdditions.test.js`.
-  - Frontend (`frontend/npm run test:coverage` via Vitest): `16` tests across `serializeGraph.test.js` (`8` tests) and `graphActivityStore.test.js` (`8` tests).
+  - Backend (`backend/npm run test:coverage` via `c8`): `59` tests (`72.63%` lines) across `compiler.test.js`, `ruleRunner.test.js`, `hardening.test.js`, `actionDispatcher.test.js`, `activityTracker.test.js`, `production.test.js`, `coverageAdditions.test.js`, `wsIsolation.test.js`, and `securityV101.test.js`.
+  - Frontend (`frontend/npm run test:coverage` via Vitest): `20` tests (`87.02%` lines) across `serializeGraph.test.js` (`8` tests), `graphActivityStore.test.js` (`8` tests), and `telemetryWindow.test.js` (`4` tests).
 - **HTTP Integration & Smoke Suites**:
   - `testAuth.js` (`9/9`), `testIngest.js` (`11/11`), `testWeek2Compiler.js` (`14/14`), and `e2eSmoke.js` (`11/11`).
 - **Load, Storage & WebSocket Benchmarks**:
@@ -76,10 +76,10 @@
 ---
 
 ## 6. Results
-- **Ingestion Performance**: Sustained **7,605 writes/sec** over live MongoDB Atlas WAN (`114,000` docs, `0` failures, `p50=408 ms`, `p95=1,772 ms`), bursts up to **21,000–22,570 writes/sec**, beating the `5,000 writes/sec` target ([docs/ingestion-audit.md](ingestion-audit.md)).
-- **Storage Compression**: **6.89 bytes/doc on disk** across **1,034,360** documents (**~94.3% storage reduction** vs ~120 BSON bytes/doc) ([docs/ingestion-audit.md](ingestion-audit.md)).
+- **Ingestion Performance**: Sustained **8,551 writes/sec** (`v1.0.1`, `91,000` docs, `p50=305 ms`, `p95=4,169 ms`; Week 4 freeze `7,605 writes/sec`, peak `22,570 writes/sec`) over live MongoDB Atlas WAN with `0` failures, beating the `5,000 writes/sec` target ([docs/ingestion-audit.md](ingestion-audit.md)).
+- **Storage Compression**: **5.87 bytes/doc on disk** across **1,281,539** mock telemetry documents (**~95.1% storage reduction** vs ~120 BSON bytes/doc; see repetitive mock caveat in [docs/ingestion-audit.md](ingestion-audit.md)).
 - **WebSocket Throttling**: `5` concurrent sockets, **8.2 ms** handshake latency, **100%** delivery across `385` messages, `105.9 ms` avg interval confirming 5 Hz rate cap ([docs/week3-live-execution.md](week3-live-execution.md)).
-- **Quality & Bundle Metrics**: Backend `70.52%` line coverage; Frontend utils `92.10%` line coverage (updated 5 Dec); Vite entry bundle cut `-54.4%` (`172.08 kB` -> `78.50 kB` at `v1.0.0`); `13/13` Playwright/Axe tests passing with `0` serious/critical accessibility violations ([docs/quality-report.md](quality-report.md), [docs/backlog.md](backlog.md)).
+- **Quality & Bundle Metrics**: Backend `72.63%` line coverage (`59/59` unit + integration/smoke); Frontend utils `87.02%` line coverage (`20/20`); Vite entry bundle `79.45 kB` (`28.77 kB` gzip) with lazy-loaded `LiveLineChart` chunk (`397.93 kB`); `13/13` Playwright/Axe tests passing cleanly across 2 consecutive runs ([docs/quality-report.md](quality-report.md), [docs/backlog.md](backlog.md)).
 
 ---
 

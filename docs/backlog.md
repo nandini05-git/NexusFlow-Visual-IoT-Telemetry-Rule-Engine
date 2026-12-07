@@ -3,7 +3,7 @@
 > **Document**: Technical Backlog & Enhancement Tracking  
 > **Project**: NexusFlow — Visual IoT Telemetry & Rule Engine  
 > **Maintained By**: Nandini V  
-> **Milestone Base**: Post-Review Hardening (`30 Nov 2026`)
+> **Milestone Base**: `v1.0.1` Final Release (`7 Dec 2026`)  
 
 ---
 
@@ -101,19 +101,19 @@ Minor and patch updates (plus non-breaking `npm audit fix` resolutions) were app
 
 1. **Cluster-Ready Rule State (`B-11` — Redis Pub/Sub & Horizontal Scaling)**: Moving `telemetryBus` and `ruleRunner` subscriptions out of single-process memory enables multi-worker Express scaling and eliminates single-instance downtime during restarts.
 2. **HttpOnly Refresh Token Rotation (`B-12`)**: Replacing `localStorage` JWT persistence with rotating HttpOnly refresh cookies hardens session security against XSS while supporting longer operator sessions.
-3. **Interactive Historical Time-Series Charts (`B-15`)**: Adding zoomable Recharts/Canvas trendlines backed by `GET /api/telemetry/stats` turns the telemetry table into an operational diagnostics view.
+3. **Interactive Historical Time-Series Queries (`B-15` Extension)**: Live Recharts rolling charts (`LiveLineChart` + `LiveStatCards`, `100`-point window) shipped in `v1.0.1`; extending them with multi-day historical date-range queries backed by `GET /api/telemetry/stats` would add long-term analytics.
 4. **Live Telecom SMS & Multi-Channel Dispatchers (`B-07` Extension / `B-09`)**: Replacing mock SMS transport with Twilio/Slack/PagerDuty connectors and an MQTT reverse-actuation channel unlocks real factory hardware closed-loop control.
 5. **Multi-Tenant Organization RBAC (`B-13`) & Major Framework Upgrades**: Introducing team workspaces with role-based permissions alongside planned major upgrades (`express@5`, `react@19`, `@xyflow/react@13`) prepares the platform for shared enterprise deployments.
 
 ---
 
-## 8. Security Audit Follow-Ups (6 Dec 2026)
+## 8. Security Audit Follow-Ups (Resolved in `v1.0.1` — 7 Dec 2026)
 
-Security verification against the `v1.0.0` codebase resolved HTTP 3xx webhook redirect following (`redirect: 'error'` in `actionDispatcher.js`) and added Express tests for `helmet()`, `authLimiter`, and `10mb` request limits. The remaining partial findings are logged below for future work:
+Security verification against `v1.0.0` surfaced `SEC-01` through `SEC-04`. All four items are now implemented and verified in `v1.0.1`:
 
 | ID | Gap / Enhancement | Code Reference | Size | Rationale / Risk |
 | :-: | :--- | :--- | :---: | :--- |
 | **SEC-01** | **Scoped & Authenticated WebSocket Telemetry Broadcast** | `backend/server.js`, `activityTracker.js`, `Telemetry.js`, `tests/wsIsolation.test.js` | **M** | **Delivered** — WebSocket broadcasts enforce JWT `ws.ownerId`, `subscribeTelemetry`/`subscribeAlerts`/`subscribeDeliveries`/`subscribeGraph` subscriptions, and `RuleGraph` ownership; verified unauthenticated and cross-user sockets receive nothing (`wsIsolation.test.js`). |
-| **SEC-02** | **Post-DNS SSRF IP Re-Check & Socket Pinning** | `backend/src/services/actionDispatcher.js` (`isSafeUrl`) | **M** | `isSafeUrl()` inspects hostname/IP strings and `fetch` rejects HTTP redirects, but DNS records (`dns.lookup`) resolving public domains to internal/metadata IPs (or DNS rebinding) are not checked at socket connect time. |
-| **SEC-03** | **Mask Webhook URL Query Params & Userinfo in Logs/Responses** | `DeliveryLog.js`, `ruleRunner.js`, `graph.controller.js` | **S** | NexusFlow has no separate webhook signing secret field, so if a user embeds a token/secret in a `target` query string, `DeliveryLog`, console logs, and API responses return it unmasked. |
-| **SEC-04** | **Cross-User `GET /api/deliveries` Ownership Integration Test** | `delivery.controller.js`, `e2e/tests/user-journeys.spec.js` | **S** | `getDeliveries` filters by `{ owner: req.user._id }` in code, but automated cross-user isolation tests (`Journey 9`) currently assert graphs and alerts only. |
+| **SEC-02** | **Post-DNS SSRF IP Re-Check & Redirect Re-Validation** | `backend/src/services/actionDispatcher.js` (`isSafeIpAddress`, `resolveAndValidateUrl`, `dispatchWebhookWithRetries`), `tests/securityV101.test.js` | **M** | **Delivered** — Resolves target hostnames via `dns.promises.lookup({ all: true })` at send time, blocks private/loopback/link-local/metadata/IPv4-mapped IPv6 addresses on resolved IPs (`127.0.0.1`, `10.x`, `169.254.169.254`, `::1`), and manually re-validates every HTTP `3xx` `Location` target before following. |
+| **SEC-03** | **Mask Webhook URL Query Params & Userinfo in Logs/Responses** | `backend/src/utils/maskSecrets.js`, `actionDispatcher.js`, `nodeFactories.js`, `ruleRunner.js`, `delivery.controller.js`, `alert.controller.js`, `graph.controller.js` | **S** | **Delivered** — Masks query-string parameter values (`?token=***`) and embedded `user:pass@` URL credentials in console logs, `DeliveryLog`, `AlertEvent`, and REST API responses while preserving stored URL tokens internally on graph updates (`tests/securityV101.test.js`). |
+| **SEC-04** | **Cross-User `GET /api/deliveries` Ownership Integration Test** | `tests/securityV101.test.js`, `e2e/tests/user-journeys.spec.js` (Journey 9) | **S** | **Delivered** — Added direct cross-user `GET /api/deliveries` isolation test (`User A` vs `User B`) and extended Playwright Journey 9 to verify empty deliveries for User B in Chromium. |

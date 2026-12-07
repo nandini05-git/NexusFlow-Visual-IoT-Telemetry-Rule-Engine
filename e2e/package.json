@@ -1,6 +1,6 @@
 {
   "name": "nexusflow-e2e",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "End-to-End Playwright & Accessibility Tests for NexusFlow",
   "type": "module",

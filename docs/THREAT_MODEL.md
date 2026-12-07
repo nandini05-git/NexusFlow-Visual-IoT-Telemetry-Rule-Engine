@@ -1,6 +1,6 @@
 # NexusFlow Threat Model
 
-> **Baseline Version**: `v1.0.0` | **Audit Date**: 6 December 2026  
+> **Baseline Version**: `v1.0.1` | **Audit Date**: 7 December 2026  
 > **Scope**: Backend API (`backend/src/`), WebSocket Gateway (`backend/server.js`), Outbound Action Dispatcher, and Browser Client (`frontend/src/`)
 
 ---
@@ -46,21 +46,21 @@
 - **Code Mitigations**:
   - Every `RuleGraph`, `AlertEvent`, `DeliveryLog`, and `sensorSimulator` read/write filters by `{ owner: req.user._id }` (`graph.controller.js`, `alert.controller.js`, `delivery.controller.js`, `simulate.controller.js`).
   - Telemetry readings created via `sensorSimulator` or JWT-authenticated `POST /api/ingest` tag `metadata.owner` (`Telemetry.js`, `ingest.controller.js`). WebSocket `broadcastTelemetry()`, `activityTracker.emitTelemetry()`, `recordAlert()`, `recordDelivery()`, `recordNodeActivity()`, and `recordRuleFired()` deliver strictly to JWT-authenticated sockets whose `ws.ownerId === ownerId` and active subscription (`subscribeTelemetry`, `subscribeGraph`, `subscribeAlerts`, `subscribeDeliveries`), returning errors and emitting nothing to unauthenticated or cross-user sockets (`backend/tests/wsIsolation.test.js`, `activityTracker.test.js`). When MongoDB is connected, `subscribeGraph` also verifies `RuleGraph` ownership in MongoDB.
-  - Browser E2E Journey 9 confirms cross-user isolation for saved graphs and alerts (`e2e/tests/user-journeys.spec.js`).
+  - Browser E2E Journey 9 confirms cross-user isolation for saved graphs, alerts, and delivery logs (`e2e/tests/user-journeys.spec.js`), paired with API-level cross-user `GET /api/deliveries` isolation tests (`backend/tests/securityV101.test.js`).
 - **Residual Risks / Gaps**:
   - **Device-Scoped REST Telemetry & Unowned Hardware Ingest**: `GET /api/telemetry` and `GET /api/telemetry/stats` remain device-scoped (`deviceId`/`sensorType`) across persisted telemetry, while unowned hardware readings without an `ownerId` are never broadcast globally over WebSockets.
-  - **Delivery Isolation Test (`SEC-04`)**: `GET /api/deliveries` filters by `{ owner: req.user._id }` in code and WS `deliveryLogged` is verified in `wsIsolation.test.js`, though Playwright Journey 9 only asserts REST graphs and alerts.
 
 ### C. Server-Side Request Forgery (SSRF) via Webhook Nodes
 - **Threats**: Attackers configuring `actionTrigger` webhooks targeting `http://169.254.169.254` (cloud metadata), `http://127.0.0.1:27017` (MongoDB), RFC 1918 LAN IPs, `file://` URIs, HTTP 302 open redirects, or malicious DNS records pointing to `127.0.0.1`.
 - **Code Mitigations**:
-  - `isSafeUrl()` (`backend/src/services/actionDispatcher.js`) restricts schemes to `http:`/`https:`, blocks `localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `0.0.0.0/8`, IPv6 `fe80:`/`fc00:`/`fd00:`, `.local`/`.internal` before any socket opens (`ALLOW_PRIVATE_WEBHOOKS` defaults to `false`).
-  - `validateNodeConfig()` mirrors these SSRF checks immediately in the React canvas (`frontend/src/utils/serializeGraph.js`).
-  - `dispatchWebhookWithRetries()` sets `redirect: 'error'` on `fetch()` so HTTP 3xx redirects are never followed automatically (`actionDispatcher.js:178`), tested in `coverageAdditions.test.js`.
-  - In `DEMO_MODE=true`, `isWebhookAllowedInDemo()` further restricts outbound hosts to `WEBHOOK_ALLOWED_HOSTS` (`actionDispatcher.js:16-49`).
-- **Residual Risks / Gaps (Verified `partial`)**:
-  - **DNS Resolution / Rebinding (`SEC-02`)**: `isSafeUrl()` checks hostname/IP strings statically and does not call `dns.lookup()` or pin sockets against resolved IPs, leaving DNS-to-internal-IP bypasses unmitigated.
-  - **Embedded URL Credentials (`SEC-03`)**: If users put tokens inside a webhook URL query string or userinfo, `DeliveryLog`, console logs, and `/api/deliveries` / `/api/graphs` store and return the URL unmasked.
+  - `isSafeUrl()` and `isSafeIpAddress()` (`backend/src/services/actionDispatcher.js`) restrict schemes to `http:`/`https:`, block `localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `0.0.0.0/8`, IPv6 `::1`/`::`/`fe80::/10`/`fc00::/7`, IPv4-mapped IPv6 (`::ffff:...`), and `.local`/`.internal` when `ALLOW_PRIVATE_WEBHOOKS` is `false` (default).
+  - `resolveAndValidateUrl()` resolves target hostnames via `dns.promises.lookup({ all: true })` at send time (`dispatchAction` / `testAction`) and rejects any hostname resolving to restricted IPv4 or IPv6 addresses (`tests/securityV101.test.js`).
+  - `validateNodeConfig()` mirrors static SSRF checks immediately in the React canvas (`frontend/src/utils/serializeGraph.js`).
+  - `dispatchWebhookWithRetries()` runs `fetch(..., { redirect: 'manual' })` and manually re-validates every HTTP `3xx` `Location` header through static checks, Demo host allow-listing, and DNS IP resolution before following up to `3` hops (`tests/coverageAdditions.test.js`, `tests/securityV101.test.js`).
+  - `maskWebhookUrl()` (`backend/src/utils/maskSecrets.js`) redacts query-string secrets and `user:pass@` credentials in console logs (`nodeFactories.js`), `DeliveryLog` records, `AlertEvent` targets (`ruleRunner.js`), and REST responses (`delivery.controller.js`, `alert.controller.js`, `graph.controller.js`).
+  - In `DEMO_MODE=true`, `isWebhookAllowedInDemo()` enforces `WEBHOOK_ALLOWED_HOSTS` before executing DNS lookups (`tests/production.test.js`).
+- **Residual Risks / Gaps**:
+  - **Socket-Pinning TOCTOU Window**: `resolveAndValidateUrl()` validates DNS resolution immediately prior to calling `fetch()`, rather than binding a custom HTTP/HTTPS `Agent` socket to the pinned IP; a sub-millisecond DNS rebinding attack between lookup and TCP connect remains theoretically possible against malicious DNS servers.
 
 ### D. Ingestion Flooding, Graph DoS & Malicious Payloads
 - **Threats**: Unauthenticated ingestion spam filling disk, oversized JSON payloads (`> 10MB`), cyclic rule graphs causing infinite execution loops, alert storms triggering unbounded outbound webhooks.

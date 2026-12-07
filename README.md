@@ -588,6 +588,7 @@ node scripts/seedDemo.js
 | **Week 2** | RxJS Logic Compiler, Rule Runner engine, alert cooldowns, canvas UX, demo seeder, audit evidence, E2E smoke test | **DONE (SUBMITTED: [Package](docs/SUBMISSION_WEEK1-2.md), TAG: `week2-mid-review`)** |
 | **Week 3** | WebSocket live telemetry streaming, zero-cost watcher check, dynamic throughput monitoring | **DONE** |
 | **Week 4** | SSRF firewall protection, outbound webhook retries with backoff, delivery audit logs, live wire glow (`GlowEdge`), node activity feedback, and final evaluation package | **DONE (FINAL REPORT: [Report](docs/FINAL_REPORT.md), TAG: `week4-final`)** |
+| **`v1.0.1` Final** | Live Recharts dashboard (`LiveLineChart` + `LiveStatCards`), authenticated per-user WebSocket isolation (`SEC-01`), DNS-level + redirect SSRF re-checks (`SEC-02`), webhook URL secret masking (`SEC-03`), cross-user `/api/deliveries` isolation (`SEC-04`), clean `npm ci` + dual E2E verification | **DONE (TAG: `v1.0.1`)** |
 
 ---
 

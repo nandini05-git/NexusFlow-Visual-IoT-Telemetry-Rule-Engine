@@ -1,5 +1,6 @@
 import DeliveryLog from '../models/DeliveryLog.js';
 import { testAction } from '../services/actionDispatcher.js';
+import { maskWebhookUrl } from '../utils/maskSecrets.js';
 
 /**
  * Delivery Controller
@@ -28,9 +29,15 @@ export const getDeliveries = async (req, res, next) => {
       DeliveryLog.countDocuments(query),
     ]);
 
+    const maskedDeliveries = deliveries.map((d) =>
+      String(d.actionType || '').toLowerCase() === 'webhook' && d.target
+        ? { ...d, target: maskWebhookUrl(d.target) }
+        : d
+    );
+
     return res.json({
       success: true,
-      deliveries,
+      deliveries: maskedDeliveries,
       pagination: {
         total,
         page: pageNum,
@@ -73,6 +80,7 @@ export const runTestAction = async (req, res, next) => {
     return res.json({
       success: result.success,
       status: result.status,
+      target: result.target || (actionType === 'webhook' ? maskWebhookUrl(target) : target),
       attempts: result.attempts,
       responseStatus: result.responseStatus,
       responseBody: result.responseBody,

@@ -3,6 +3,7 @@ import telemetryBus from './telemetryBus.js';
 import AlertEvent from '../models/AlertEvent.js';
 import actionDispatcher from '../services/actionDispatcher.js';
 import activityTracker from '../services/activityTracker.js';
+import { maskWebhookUrl } from '../utils/maskSecrets.js';
 
 /**
  * RuleRunner Engine
@@ -70,13 +71,19 @@ class RuleRunner {
             .replace(/\{\{value\}\}/g, String(readingVal))
         : `[ALERT] Rule '${ruleName}' triggered for ${deviceId} (${sensorType}: ${readingVal})`;
 
+      const actionType = eventData.actionType || 'sms_alert';
+      const safeTarget =
+        String(actionType).toLowerCase() === 'webhook'
+          ? maskWebhookUrl(eventData.target || '')
+          : eventData.target || '';
+
       try {
         const alertDoc = await AlertEvent.create({
           graphId: idStr,
           owner: ownerId,
           ruleName,
-          actionType: eventData.actionType || 'sms_alert',
-          target: eventData.target || '',
+          actionType,
+          target: safeTarget,
           reading: eventData.reading || {},
           message: alertMessage,
           triggeredAt: new Date(),

@@ -3,19 +3,19 @@
 > **Final Project Review Evidence**  
 > **Prepared for**: Infotact Solutions Final Project Evaluation  
 > **Topic**: Ingestion Velocity, Time-Series Storage Efficiency, and Rule Engine Overhead  
-> **Final Verification Date**: 27 November 2026  
+> **Final Verification Date**: 7 December 2026  
 > **Author**: Nandini V  
 > **Repository Branch**: `nandini`  
-> **Release Tag**: `week4-final`  
+> **Release Tag**: `v1.0.1`  
 
 ---
 
 ## Executive Summary
 
-This report documents empirical benchmarks conducted on NexusFlow's telemetry ingestion pipeline and native MongoDB Time-Series architecture across all four weeks of development:
-1. **Zero Data Loss**: Over **1,034,000 telemetry readings** ingested into MongoDB Atlas with 100% success rate (0 failures).
-2. **Columnar Storage Reduction**: Native bucket compression achieved an average of **6.89 bytes per record** on disk (6.04 uncompressed logical bytes/record), saving **~94.3%** of disk footprint compared to conventional BSON document collections.
-3. **High Throughput Ingestion**: Achieved **7,605 writes/sec** sustained (peak bursts up to **21,000 writes/sec**, historical peak **22,570 writes/sec**) during batched concurrent load testing across live cloud WAN with 0 failures, consistently exceeding the target 5,000 writes/sec requirement.
+This report documents empirical benchmarks conducted on NexusFlow's telemetry ingestion pipeline and native MongoDB Time-Series architecture across development and the final `v1.0.1` release:
+1. **Zero Data Loss**: Over **1,281,500 telemetry readings** verified in MongoDB Atlas (`91,000` documents in the `v1.0.1` run; `114,000` documents in the Week 4 run) with `0` batch failures.
+2. **Columnar Storage Reduction**: Native bucket compression achieved an average of **5.87 bytes per record** on disk (6.05 uncompressed logical bytes/record) across `1,281,539` records in `v1.0.1`, saving **~95.1%** of disk footprint compared to conventional ~120-byte BSON document collections. *(See caveat in Section 3: this extreme ratio reflects repetitive mock sensor payloads.)*
+3. **High Throughput Ingestion**: Achieved **8,551 writes/sec** sustained in the `v1.0.1` final verification (`7,605 writes/sec` in Week 4 freeze; historical burst up to **22,570 writes/sec**) during batched concurrent load testing across live MongoDB Atlas WAN with `0` failures, consistently exceeding the `5,000 writes/sec` requirement.
 4. **Non-Blocking Rule Evaluation**: Activating an active RxJS rule pipeline introduces near-zero computational bottleneck on the Express ingestion thread, evaluating thousands of events in real time while cooldown controls prevent alert flooding.
 
 ---
@@ -83,7 +83,27 @@ Starting high-throughput ingestion load test...
 ================================================================
 ```
 
-### B. Ingestion with Active RxJS Rule Pipeline Running
+### B. `v1.0.1` Final Release Verification Run (7 Dec 2026)
+*Script: `node scripts/loadTest.js` (`INGEST_RATE_LIMIT=unlimited`, 6 workers, 1,000 docs/batch, 0s warmup)*  
+*Timestamp: 2026-12-07T17:40:27Z*
+
+```text
+================================================================
+                   LOAD TEST RESULTS REPORT
+================================================================
+ Total Telemetry Sent:    91,000 documents
+ Total Batches Sent:      91 successful (0 failed)
+ Actual Duration:         10.64 seconds
+ Achieved Throughput:     8,551 writes/sec
+ Average Batch Latency:   672 ms
+ 50th Percentile (p50):   305 ms
+ 95th Percentile (p95):   4169 ms
+----------------------------------------------------------------
+ STATUS: PASS (Exceeded target 5,000 writes/sec requirement)
+================================================================
+```
+
+### C. Ingestion with Active RxJS Rule Pipeline Running
 *Script: `node scripts/auditIngestionWithRule.js`*  
 *(Testing active rule pipeline: `Turbine Sensor -> Threshold > 85 -> SMS Alert` with a 2-second cooldown over 10,000 incoming readings)*
 
@@ -118,7 +138,8 @@ In concurrent batched testing against the cluster, NexusFlow achieves **7,605 to
 
 *Script: `npm run storage:stats` (`node scripts/storageStats.js`)*  
 *Collection: `telemetries` (Native Time-Series)*  
-*Timestamp: 2026-11-27T18:12:50Z*
+*Script: `node scripts/storageStats.js`*  
+*Timestamp: 2026-12-07T17:40:45Z (`v1.0.1` verification against live MongoDB Atlas)*
 
 ```text
 ================================================================
@@ -133,25 +154,27 @@ In concurrent batched testing against the cluster, NexusFlow achieves **7,605 to
  MetaField:                   metadata
  Granularity:                 seconds
 ----------------------------------------------------------------
- Total Telemetry Records:     1,034,360 documents
- Underlying Storage Buckets:  1,170 buckets
- Data Size (Uncompressed):    5.954 MB (6,242,954 bytes)
- Storage Size (On Disk):      6.801 MB (7,131,136 bytes)
- Index Size:                  1.430 MB
+ Total Telemetry Records:     1,281,539 documents
+ Underlying Storage Buckets:  1,484 buckets
+ Data Size (Uncompressed):    7.392 MB (7,751,037 bytes)
+ Storage Size (On Disk):      7.176 MB (7,524,352 bytes)
+ Index Size:                  1.340 MB
 ----------------------------------------------------------------
- Avg Logical Bytes / Record:  6.04 bytes
- Avg On-Disk Bytes / Record:  6.89 bytes
- Conventional MongoDB Size:   ~118.37 MB (at ~120 bytes/doc)
- Storage Space Reduction:     ~94.3% savings via native bucket compression
+ Avg Logical Bytes / Record:  6.05 bytes
+ Avg On-Disk Bytes / Record:  5.87 bytes
+ Conventional MongoDB Size:   ~146.66 MB (at ~120 bytes/doc)
+ Storage Space Reduction:     ~95.1% savings via native bucket compression
 ================================================================
 ```
 
-### Why Time-Series Collections Are Revolutionary for IoT
-In standard MongoDB collections, each sensor reading incurs full BSON document overhead: field names (`metadata`, `deviceId`, `timestamp`, `value`), `_id` ObjectIds, and individual B-tree index entries. Storing 1,034,360 readings conventionally requires over 118 MB of disk storage.
+> [!NOTE]
+> **Measurement Caveat (Mock Telemetry Compression)**: The very low **5.87 bytes/record** on-disk footprint (`6.05` logical bytes/record) reflects MongoDB Time-Series columnar/delta compression acting on **repetitive mock sensor data** generated by the load-test harness (repeating device IDs, uniform sensor types, and predictable numeric payloads). Production IoT streams with heterogeneous device metadata, diverse field schemas, high-entropy numeric noise, or variable string payloads will achieve noticeably lower compression ratios than mock benchmarks.
 
-MongoDB Time-Series collections automatically compress consecutive readings from the same `metaField` (`deviceId`) into columnar compressed disk blocks spanning up to one hour:
-- Result: **6.89 bytes per reading on disk** (6.04 uncompressed logical bytes).
-- **94.3% disk reduction**, allowing industrial deployments to retain millions of high-frequency telemetry data points on cost-effective hardware.
+### Why Time-Series Collections Save Disk on Repetitive Streams
+In standard MongoDB collections, each sensor reading incurs full BSON document overhead: field names (`metadata`, `deviceId`, `timestamp`, `value`), `_id` ObjectIds, and individual B-tree index entries. Storing 1,281,539 readings conventionally would require roughly ~146.66 MB of disk storage (at ~120 BSON bytes/doc).
+
+MongoDB Time-Series collections compress consecutive readings sharing the same `metaField` (`metadata`) into columnar disk buckets spanning up to one hour (`3,600s` under `granularity: 'seconds'`):
+- Measured on mock load-test data (`v1.0.1`): **5.87 bytes per reading on disk** (**~95.1% reduction**).
 
 ---
 
@@ -159,14 +182,12 @@ MongoDB Time-Series collections automatically compress consecutive readings from
 
 | Metric | Measured Value | Target / Requirement | Status |
 | :--- | :--- | :--- | :--- |
-| **Ingestion Success Rate** | 100% (0 errors in 1,034,000+ docs) | $\ge 99.9\%$ | **EXCEEDED** |
-| **Achieved Throughput (Batched)** | 7,605 – 18,638 writes/sec (peak 21,000–22,570) | 5,000 writes/sec | **EXCEEDED (+52% to 4.5x target)** |
-| **Direct WAN Single-Threaded** | 1,190 – 2,795 writes/sec | Measured honestly | **RECORDED** |
-| **Median Latency (p50)** | 408 ms (WAN) | $< 2,500$ ms | **PASS** |
-| **95th Percentile Latency (p95)**| 1,772 ms (WAN) | $< 5,000$ ms | **PASS** |
-| **Total Ingested Volume** | 1,034,360 records | Enterprise scale | **RECORDED** |
-| **Underlying Buckets** | 1,170 buckets | Compressed storage | **VERIFIED** |
-| **On-Disk Footprint** | 6.89 bytes / record | $< 25$ bytes / record | **EXCEEDED (94.3% savings)** |
+| **Ingestion Success Rate** | `100%` (`0` errors in `91,000` `v1.0.1` / `114,000` Week 4 docs) | $\ge 99.9\%$ | **EXCEEDED** |
+| **Achieved Throughput (Batched)** | **`8,551 writes/sec`** (`v1.0.1`) / `7,605 writes/sec` (Week 4; peak `22,570`) | `5,000 writes/sec` | **EXCEEDED** |
+| **Median Latency (p50)** | `305 ms` (`v1.0.1`) / `408 ms` (Week 4) | $< 2,500$ ms | **PASS** |
+| **95th Percentile Latency (p95)**| `4,169 ms` (`v1.0.1`) / `1,772 ms` (Week 4) | $< 5,000$ ms | **PASS** |
+| **Total Ingested Volume** | **`1,281,539` records** (`1,484` buckets) | Enterprise scale | **RECORDED** |
+| **On-Disk Footprint (Mock Data)** | **`5.87 bytes / record`** (`6.05` logical; `~95.1%` savings vs `~120 B/doc`) | $< 25$ bytes / record | **EXCEEDED** *(repetitive mock caveat applies)* |
 | **Rule Engine Overhead** | Non-blocking ($< 1$ ms) | Non-blocking | **PASS** |
 | **Alert Cooldown Throttling**| Suppressed burst flooding | Configurable window | **PASS** |
 | **Data Retention Setting** | `TELEMETRY_RETENTION_DAYS` (TTL) | Optional env config | **PASS** |

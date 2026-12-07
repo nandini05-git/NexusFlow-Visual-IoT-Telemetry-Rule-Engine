@@ -405,5 +405,15 @@ test.describe('NexusFlow End-to-End User Journeys', () => {
     await page.getByRole('button', { name: /Alerts/i }).click();
     await expect(page.locator('.alerts-drawer-day2')).toBeVisible();
     await expect(page.locator('.alerts-drawer-day2')).not.toContainText(privateGraphName);
+
+    // Open Deliveries drawer and verify GET /api/deliveries returns 0 deliveries from User A
+    const deliveriesReq = page.waitForResponse(
+      (res) => res.url().includes('/api/deliveries') && res.request().method() === 'GET'
+    );
+    await page.getByRole('button', { name: /Deliveries/i }).click();
+    const delRes = await deliveriesReq;
+    expect(delRes.status()).toBe(200);
+    const delJson = await delRes.json();
+    expect(delJson.deliveries).toEqual([]);
   });
 });

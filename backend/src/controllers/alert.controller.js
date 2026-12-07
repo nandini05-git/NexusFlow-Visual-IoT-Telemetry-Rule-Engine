@@ -1,4 +1,5 @@
 import AlertEvent from '../models/AlertEvent.js';
+import { maskWebhookUrl } from '../utils/maskSecrets.js';
 
 /**
  * Alert Event Controller
@@ -20,12 +21,19 @@ export const getAlerts = async (req, res, next) => {
     const alerts = await AlertEvent.find(query)
       .select('-__v')
       .sort({ triggeredAt: -1 })
-      .limit(parsedLimit);
+      .limit(parsedLimit)
+      .lean();
+
+    const safeAlerts = alerts.map((a) =>
+      String(a.actionType || '').toLowerCase() === 'webhook' && a.target
+        ? { ...a, target: maskWebhookUrl(a.target) }
+        : a
+    );
 
     return res.status(200).json({
       success: true,
-      count: alerts.length,
-      data: alerts,
+      count: safeAlerts.length,
+      data: safeAlerts,
     });
   } catch (error) {
     next(error);

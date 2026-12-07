@@ -1,4 +1,5 @@
 import { filter, map, scan, tap } from 'rxjs';
+import { maskWebhookUrl } from '../utils/maskSecrets.js';
 
 /**
  * Node Factories Module
@@ -231,7 +232,9 @@ export const createActionTriggerOperators = (
   return [
     tap((reading) => {
       const { deviceId, sensorType, value } = extractTelemetryFields(reading);
-      const logMessage = `[ACTION TRIGGERED] Rule: "${ruleName}" | Action: ${actionType.toUpperCase()} | Target: ${target} | Device: ${deviceId} | ${sensorType}: ${value}`;
+      const displayTarget =
+        String(actionType).toLowerCase() === 'webhook' ? maskWebhookUrl(target) : target;
+      const logMessage = `[ACTION TRIGGERED] Rule: "${ruleName}" | Action: ${actionType.toUpperCase()} | Target: ${displayTarget} | Device: ${deviceId} | ${sensorType}: ${value}`;
 
       console.log(
         `\n======================================================\n${logMessage}\n======================================================`

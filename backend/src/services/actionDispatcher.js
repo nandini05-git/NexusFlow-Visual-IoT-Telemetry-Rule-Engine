@@ -1,7 +1,10 @@
+import dns from 'dns';
+import net from 'net';
 import mongoose from 'mongoose';
 import DeliveryLog from '../models/DeliveryLog.js';
 import { getDemoLimits } from '../config/env.js';
 import activityTracker from './activityTracker.js';
+import { maskWebhookUrl } from '../utils/maskSecrets.js';
 
 /**
  * Action Dispatcher Service
@@ -156,14 +159,196 @@ export const isSafeUrl = (urlString) => {
 };
 
 /**
- * Executes an HTTP POST webhook with retries and exponential backoff.
+ * Validates a resolved IPv4 or IPv6 literal against loopback, private RFC 1918,
+ * link-local, metadata, and IPv4-mapped IPv6 restrictions (SEC-02).
+ */
+export const isSafeIpAddress = (rawIp) => {
+  if (!rawIp || typeof rawIp !== 'string') {
+    return { safe: false, reason: 'SSRF Blocked: Empty or invalid IP address.' };
+  }
+
+  let ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const zoneIdx = ip.indexOf('%');
+  if (zoneIdx !== -1) {
+    ip = ip.slice(0, zoneIdx);
+  }
+
+  const checkIpv4 = (v4) => {
+    const m = v4.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (!m) return { safe: false, reason: `SSRF Blocked: Invalid IPv4 address "${v4}".` };
+    const o1 = parseInt(m[1], 10);
+    const o2 = parseInt(m[2], 10);
+
+    if (o1 === 127) {
+      return { safe: false, reason: 'SSRF Blocked: Loopback IP range (127.0.0.0/8) is restricted.' };
+    }
+    if (o1 === 10) {
+      return {
+        safe: false,
+        reason: 'SSRF Blocked: Private Class A IP range (10.0.0.0/8) is restricted.',
+      };
+    }
+    if (o1 === 172 && o2 >= 16 && o2 <= 31) {
+      return {
+        safe: false,
+        reason: 'SSRF Blocked: Private Class B IP range (172.16.0.0/12) is restricted.',
+      };
+    }
+    if (o1 === 192 && o2 === 168) {
+      return {
+        safe: false,
+        reason: 'SSRF Blocked: Private Class C IP range (192.168.0.0/16) is restricted.',
+      };
+    }
+    if (o1 === 169 && o2 === 254) {
+      return {
+        safe: false,
+        reason: 'SSRF Blocked: Cloud metadata IP range (169.254.0.0/16) is restricted.',
+      };
+    }
+    if (o1 === 0) {
+      return {
+        safe: false,
+        reason: 'SSRF Blocked: Current network address range (0.0.0.0/8) is restricted.',
+      };
+    }
+    return { safe: true };
+  };
+
+  if (net.isIPv4(ip)) {
+    return checkIpv4(ip);
+  }
+
+  if (net.isIPv6(ip)) {
+    // Handle dotted-quad IPv4-mapped IPv6 (e.g., ::ffff:127.0.0.1)
+    const mappedDotted = ip.match(/^(?:0+:)*:+ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+    if (mappedDotted) {
+      return checkIpv4(mappedDotted[1]);
+    }
+    // Handle hex IPv4-mapped IPv6 (e.g., ::ffff:7f00:1 or ::ffff:a9fe:a9fe)
+    const mappedHex = ip.match(/^(?:0+:)*:+ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (mappedHex) {
+      const hi = parseInt(mappedHex[1], 16);
+      const lo = parseInt(mappedHex[2], 16);
+      const v4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return checkIpv4(v4);
+    }
+
+    // Expand compressed IPv6 to inspect leading hextet & all-zeros loopback/unspecified
+    const [headRaw, tailRaw] = ip.split('::');
+    const headParts = headRaw ? headRaw.split(':').filter(Boolean) : [];
+    const tailParts = tailRaw !== undefined ? tailRaw.split(':').filter(Boolean) : [];
+    let fullGroups = headParts;
+    if (tailRaw !== undefined) {
+      const missing = Math.max(0, 8 - (headParts.length + tailParts.length));
+      fullGroups = [...headParts, ...Array(missing).fill('0'), ...tailParts];
+    }
+    const nums = fullGroups.map((g) => parseInt(g || '0', 16));
+
+    const isUnspecified = nums.length === 8 && nums.every((n) => n === 0);
+    const isLoopback =
+      nums.length === 8 && nums.slice(0, 7).every((n) => n === 0) && nums[7] === 1;
+    if (isUnspecified || isLoopback) {
+      return {
+        safe: false,
+        reason: 'SSRF Blocked: IPv6 loopback (::1) or unspecified (::) address is restricted.',
+      };
+    }
+
+    const first = nums[0] || 0;
+    // fe80::/10 link-local
+    if ((first & 0xffc0) === 0xfe80) {
+      return {
+        safe: false,
+        reason: 'SSRF Blocked: IPv6 link-local address (fe80::/10) is restricted.',
+      };
+    }
+    // fc00::/7 unique local address (fc00:: - fdff::)
+    if ((first & 0xfe00) === 0xfc00) {
+      return {
+        safe: false,
+        reason: 'SSRF Blocked: IPv6 private unique-local address (fc00::/7) is restricted.',
+      };
+    }
+
+    return { safe: true };
+  }
+
+  return { safe: false, reason: `SSRF Blocked: Unrecognized IP format "${rawIp}".` };
+};
+
+/**
+ * Resolves the target URL hostname via DNS at dispatch time and validates every
+ * returned IPv4/IPv6 address against private, loopback, link-local, and metadata
+ * ranges unless ALLOW_PRIVATE_WEBHOOKS=true.
+ */
+export const resolveAndValidateUrl = async (
+  urlString,
+  { dnsLookup = dns.promises.lookup } = {}
+) => {
+  if (process.env.ALLOW_PRIVATE_WEBHOOKS === 'true') {
+    return { safe: true, resolvedAddresses: [] };
+  }
+
+  const staticCheck = isSafeUrl(urlString);
+  if (!staticCheck.safe) {
+    return staticCheck;
+  }
+
+  const parsed = new URL(urlString);
+  const hostname = parsed.hostname.toLowerCase().trim().replace(/^\[|\]$/g, '');
+
+  if (net.isIP(hostname) !== 0) {
+    const ipCheck = isSafeIpAddress(hostname);
+    return ipCheck.safe ? { safe: true, resolvedAddresses: [hostname] } : ipCheck;
+  }
+
+  let records;
+  try {
+    records = await dnsLookup(hostname, { all: true });
+  } catch (dnsErr) {
+    return {
+      safe: false,
+      reason: `SSRF Blocked: Failed to resolve hostname "${hostname}" (${dnsErr.message}).`,
+    };
+  }
+
+  const normalized = Array.isArray(records) ? records : records ? [records] : [];
+  if (normalized.length === 0) {
+    return {
+      safe: false,
+      reason: `SSRF Blocked: Hostname "${hostname}" resolved to zero addresses.`,
+    };
+  }
+
+  const resolvedAddresses = [];
+  for (const rec of normalized) {
+    const addr = typeof rec === 'string' ? rec : rec?.address;
+    const ipCheck = isSafeIpAddress(addr);
+    if (!ipCheck.safe) {
+      return {
+        safe: false,
+        reason: `SSRF Blocked: Hostname "${hostname}" resolved to restricted address "${addr}".`,
+      };
+    }
+    resolvedAddresses.push(addr);
+  }
+
+  return { safe: true, resolvedAddresses };
+};
+
+/**
+ * Executes an HTTP POST webhook with retries, exponential backoff, manual redirect
+ * re-validation, and per-hop DNS resolution checks (SEC-02).
  */
 export const dispatchWebhookWithRetries = async (
   target,
   payload,
   maxAttempts = 3,
-  timeoutMs = 5000
+  timeoutMs = 5000,
+  options = {}
 ) => {
+  const { dnsLookup = dns.promises.lookup, maxRedirects = 3 } = options;
   let attempt = 0;
   let lastError = null;
   let lastResponse = null;
@@ -174,17 +359,98 @@ export const dispatchWebhookWithRetries = async (
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const response = await fetch(target, {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'NexusFlow-IoT-RuleEngine/1.0',
-          'X-NexusFlow-Delivery-Attempt': String(attempt),
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
+      let currentUrl = target;
+      let response = null;
+      let redirectHops = 0;
+
+      while (true) {
+        response = await fetch(currentUrl, {
+          method: 'POST',
+          redirect: 'manual',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'NexusFlow-IoT-RuleEngine/1.0',
+            'X-NexusFlow-Delivery-Attempt': String(attempt),
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+
+        if (response.status >= 300 && response.status < 400) {
+          const location = response.headers.get('location');
+          if (!location) {
+            clearTimeout(timeoutId);
+            return {
+              success: false,
+              blocked: true,
+              attempts: attempt,
+              responseStatus: response.status,
+              responseBody: '',
+              error: 'SSRF Blocked (Redirect): Redirect response missing Location header.',
+            };
+          }
+
+          if (redirectHops >= maxRedirects) {
+            clearTimeout(timeoutId);
+            return {
+              success: false,
+              blocked: true,
+              attempts: attempt,
+              responseStatus: response.status,
+              responseBody: '',
+              error: `SSRF Blocked (Redirect): Exceeded maximum ${maxRedirects} redirects.`,
+            };
+          }
+
+          let nextUrl;
+          try {
+            nextUrl = new URL(location, currentUrl).toString();
+          } catch {
+            clearTimeout(timeoutId);
+            return {
+              success: false,
+              blocked: true,
+              attempts: attempt,
+              responseStatus: response.status,
+              responseBody: '',
+              error: 'SSRF Blocked (Redirect): Invalid redirect Location URL.',
+            };
+          }
+
+          // Re-validate redirect target via static URL rules, demo allow-list, and DNS resolution
+          const redirectCheck = await resolveAndValidateUrl(nextUrl, { dnsLookup });
+          if (!redirectCheck.safe) {
+            clearTimeout(timeoutId);
+            return {
+              success: false,
+              blocked: true,
+              attempts: attempt,
+              responseStatus: response.status,
+              responseBody: '',
+              error: `SSRF Blocked (Redirect): ${redirectCheck.reason}`,
+            };
+          }
+
+          const demoRedirectCheck = isWebhookAllowedInDemo(nextUrl);
+          if (!demoRedirectCheck.allowed) {
+            clearTimeout(timeoutId);
+            return {
+              success: false,
+              blocked: true,
+              attempts: attempt,
+              responseStatus: response.status,
+              responseBody: '',
+              error: `Demo Mode Security (Redirect): ${demoRedirectCheck.reason}`,
+            };
+          }
+
+          redirectHops++;
+          currentUrl = nextUrl;
+          continue;
+        }
+
+        break;
+      }
 
       clearTimeout(timeoutId);
 
@@ -285,9 +551,11 @@ export const dispatchAction = async ({
   target,
   reading = {},
   message = '',
+  dnsLookup = dns.promises.lookup,
 }) => {
   const startTime = Date.now();
   const normalizedType = actionType === 'sms_alert' ? 'sms' : actionType;
+  const maskedTarget = normalizedType === 'webhook' ? maskWebhookUrl(target) : target;
 
   const payload = {
     event: 'rule_triggered',
@@ -298,17 +566,25 @@ export const dispatchAction = async ({
     dispatchedAt: new Date().toISOString(),
   };
 
-  // SSRF + Demo Allow-List Check for Webhooks
+  // SSRF (Static + DNS) & Demo Allow-List Check for Webhooks
   if (normalizedType === 'webhook') {
-    const safetyCheck = isSafeUrl(target);
-    const demoCheck = safetyCheck.safe ? isWebhookAllowedInDemo(target) : { allowed: true };
-    const blockReason = !safetyCheck.safe
-      ? safetyCheck.reason
+    const staticCheck = isSafeUrl(target);
+    const demoCheck = staticCheck.safe ? isWebhookAllowedInDemo(target) : { allowed: true };
+    let blockReason = !staticCheck.safe
+      ? staticCheck.reason
       : !demoCheck.allowed
         ? demoCheck.reason
         : null;
 
+    if (!blockReason) {
+      const dnsCheck = await resolveAndValidateUrl(target, { dnsLookup });
+      if (!dnsCheck.safe) {
+        blockReason = dnsCheck.reason;
+      }
+    }
+
     if (blockReason) {
+      const safeError = target ? String(blockReason).replaceAll(String(target), maskedTarget) : blockReason;
       const executionTimeMs = Date.now() - startTime;
       let logDoc = null;
       if (mongoose.connection && mongoose.connection.readyState === 1) {
@@ -319,11 +595,11 @@ export const dispatchAction = async ({
             nodeId,
             ruleName,
             actionType: normalizedType,
-            target,
+            target: maskedTarget,
             payload,
             status: 'blocked',
             attempts: 0,
-            error: blockReason,
+            error: safeError,
             executionTimeMs,
             completedAt: new Date(),
           });
@@ -338,7 +614,8 @@ export const dispatchAction = async ({
       return {
         success: false,
         status: 'blocked',
-        error: blockReason,
+        target: maskedTarget,
+        error: safeError,
         logId: logDoc?._id || null,
       };
     }
@@ -347,7 +624,7 @@ export const dispatchAction = async ({
   // Execute Delivery
   let deliveryResult;
   if (normalizedType === 'webhook') {
-    deliveryResult = await dispatchWebhookWithRetries(target, payload);
+    deliveryResult = await dispatchWebhookWithRetries(target, payload, 3, 5000, { dnsLookup });
   } else if (normalizedType === 'sms') {
     deliveryResult = await dispatchMockSms(target, payload);
   } else {
@@ -362,9 +639,17 @@ export const dispatchAction = async ({
   }
 
   const executionTimeMs = Date.now() - startTime;
-  const finalStatus = deliveryResult.success ? 'success' : 'failed';
+  const finalStatus = deliveryResult.blocked
+    ? 'blocked'
+    : deliveryResult.success
+      ? 'success'
+      : 'failed';
+  const safeDeliveryError =
+    deliveryResult.error && target
+      ? String(deliveryResult.error).replaceAll(String(target), maskedTarget)
+      : deliveryResult.error;
 
-  // Persist DeliveryLog if database connection is active
+  // Persist DeliveryLog (with masked webhook target) if database connection is active
   let savedLog = null;
   if (mongoose.connection && mongoose.connection.readyState === 1) {
     try {
@@ -374,13 +659,13 @@ export const dispatchAction = async ({
         nodeId,
         ruleName,
         actionType: normalizedType,
-        target,
+        target: maskedTarget,
         payload,
         status: finalStatus,
         attempts: deliveryResult.attempts,
         responseStatus: deliveryResult.responseStatus,
         responseBody: deliveryResult.responseBody,
-        error: deliveryResult.error,
+        error: safeDeliveryError,
         executionTimeMs,
         completedAt: new Date(),
       });
@@ -394,6 +679,8 @@ export const dispatchAction = async ({
 
   return {
     ...deliveryResult,
+    target: maskedTarget,
+    error: safeDeliveryError,
     status: finalStatus,
     executionTimeMs,
     logId: savedLog?._id || null,
@@ -403,17 +690,24 @@ export const dispatchAction = async ({
 /**
  * On-demand Action Test runner for /api/actions/test
  */
-export const testAction = async ({ actionType, target, payload = {} }) => {
+export const testAction = async ({
+  actionType,
+  target,
+  payload = {},
+  dnsLookup = dns.promises.lookup,
+}) => {
   const startTime = Date.now();
   const normalizedType = actionType === 'sms_alert' ? 'sms' : actionType;
+  const maskedTarget = normalizedType === 'webhook' ? maskWebhookUrl(target) : target;
 
   if (normalizedType === 'webhook') {
-    const safetyCheck = isSafeUrl(target);
-    if (!safetyCheck.safe) {
+    const staticCheck = isSafeUrl(target);
+    if (!staticCheck.safe) {
       return {
         success: false,
         status: 'blocked',
-        error: safetyCheck.reason,
+        target: maskedTarget,
+        error: target ? String(staticCheck.reason).replaceAll(String(target), maskedTarget) : staticCheck.reason,
         executionTimeMs: Date.now() - startTime,
       };
     }
@@ -423,7 +717,19 @@ export const testAction = async ({ actionType, target, payload = {} }) => {
       return {
         success: false,
         status: 'blocked',
-        error: demoCheck.reason,
+        target: maskedTarget,
+        error: target ? String(demoCheck.reason).replaceAll(String(target), maskedTarget) : demoCheck.reason,
+        executionTimeMs: Date.now() - startTime,
+      };
+    }
+
+    const dnsCheck = await resolveAndValidateUrl(target, { dnsLookup });
+    if (!dnsCheck.safe) {
+      return {
+        success: false,
+        status: 'blocked',
+        target: maskedTarget,
+        error: target ? String(dnsCheck.reason).replaceAll(String(target), maskedTarget) : dnsCheck.reason,
         executionTimeMs: Date.now() - startTime,
       };
     }
@@ -435,10 +741,15 @@ export const testAction = async ({ actionType, target, payload = {} }) => {
       timestamp: new Date().toISOString(),
     };
 
-    const result = await dispatchWebhookWithRetries(target, testPayload);
+    const result = await dispatchWebhookWithRetries(target, testPayload, 3, 5000, { dnsLookup });
     return {
       ...result,
-      status: result.success ? 'success' : 'failed',
+      target: maskedTarget,
+      error:
+        result.error && target
+          ? String(result.error).replaceAll(String(target), maskedTarget)
+          : result.error,
+      status: result.blocked ? 'blocked' : result.success ? 'success' : 'failed',
       executionTimeMs: Date.now() - startTime,
     };
   }
@@ -447,6 +758,7 @@ export const testAction = async ({ actionType, target, payload = {} }) => {
     const result = await dispatchMockSms(target, payload);
     return {
       ...result,
+      target: maskedTarget,
       status: result.success ? 'success' : 'failed',
       executionTimeMs: Date.now() - startTime,
     };
@@ -455,6 +767,7 @@ export const testAction = async ({ actionType, target, payload = {} }) => {
   return {
     success: true,
     status: 'success',
+    target: maskedTarget,
     attempts: 1,
     responseStatus: 200,
     responseBody: 'Action type acknowledged',
@@ -464,9 +777,12 @@ export const testAction = async ({ actionType, target, payload = {} }) => {
 
 export default {
   isSafeUrl,
+  isSafeIpAddress,
+  resolveAndValidateUrl,
   isWebhookAllowedInDemo,
   dispatchWebhookWithRetries,
   dispatchMockSms,
   dispatchAction,
   testAction,
+  maskWebhookUrl,
 };
